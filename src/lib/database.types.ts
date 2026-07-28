@@ -19,7 +19,7 @@ export type Database = {
           id: string;
           is_synthesized: boolean;
           question_id: string;
-          status: string;
+          status: Database["public"]["Enums"]["answer_status"];
           text: string;
           upvotes: number;
         };
@@ -29,7 +29,7 @@ export type Database = {
           id?: string;
           is_synthesized?: boolean;
           question_id: string;
-          status?: string;
+          status?: Database["public"]["Enums"]["answer_status"];
           text: string;
           upvotes?: number;
         };
@@ -39,7 +39,7 @@ export type Database = {
           id?: string;
           is_synthesized?: boolean;
           question_id?: string;
-          status?: string;
+          status?: Database["public"]["Enums"]["answer_status"];
           text?: string;
           upvotes?: number;
         };
@@ -57,24 +57,30 @@ export type Database = {
         Row: {
           category: string | null;
           created_at: string;
+          deleted_at: string | null;
           embedding: string | null;
           id: string;
+          is_shareable: boolean;
           text: string;
           user_id: string | null;
         };
         Insert: {
           category?: string | null;
           created_at?: string;
+          deleted_at?: string | null;
           embedding?: string | null;
           id?: string;
+          is_shareable?: boolean;
           text: string;
           user_id?: string | null;
         };
         Update: {
           category?: string | null;
           created_at?: string;
+          deleted_at?: string | null;
           embedding?: string | null;
           id?: string;
+          is_shareable?: boolean;
           text?: string;
           user_id?: string | null;
         };
@@ -96,7 +102,7 @@ export type Database = {
       };
     };
     Enums: {
-      [_ in never]: never;
+      answer_status: "accepted" | "rejected" | "superseded";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -223,6 +229,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      answer_status: ["accepted", "rejected", "superseded"],
+    },
   },
 } as const;
