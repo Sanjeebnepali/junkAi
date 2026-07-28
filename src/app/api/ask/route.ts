@@ -4,6 +4,7 @@ import {
   verifyAccessToken,
   createUserScopedClient,
 } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 import { generateEmbedding, toPgVector } from "@/lib/embeddings";
 import type { AskRequestBody, AskResponse } from "@/lib/types";
 
@@ -31,8 +32,13 @@ export async function POST(request: Request) {
     const embedding = await generateEmbedding(body.question);
     const vector = toPgVector(embedding);
 
+    // Cross-user matching requires the service-role key: RLS restricts the
+    // user-scoped client to that user's own rows, by design (see the
+    // privacy-model migration). Only the match itself runs admin-side -
+    // saving the new question below still goes through the user-scoped
+    // client so RLS keeps enforcing ownership on the write.
     // No similarity threshold yet - every prior question is a candidate match.
-    const { data: matches, error: matchError } = await client.rpc(
+    const { data: matches, error: matchError } = await supabaseAdmin.rpc(
       "match_questions",
       { query_embedding: vector, match_count: 5 },
     );
