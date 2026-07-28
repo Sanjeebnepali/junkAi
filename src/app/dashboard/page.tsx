@@ -54,11 +54,7 @@ export default function DashboardPage() {
     }
 
     const result = (await response.json()) as AskResponse;
-    const text = result.matched
-      ? `Found ${result.matches.length} similar question(s) already in the bank.`
-      : "No similar questions yet — yours has been saved for future matches.";
-
-    setAnswer({ status: "populated", text });
+    setAnswer({ status: "populated", text: result.answer });
     setQuestion("");
   }
 

@@ -34,9 +34,9 @@ export interface AskRequestBody {
 }
 
 export interface AskResponse {
-  matched: boolean;
-  question: Question;
-  matches: QuestionMatch[];
+  answer: string;
+  isSynthesized: boolean;
+  matchCount: number;
 }
 
 export interface SynthesizeRequestBody {
