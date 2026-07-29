@@ -7,8 +7,6 @@
 const DEV_MODE = true;
 
 const DEV_API_BASE_URL = "http://localhost:3000";
-// TODO: replace with the real production URL once JunkAi is deployed, and
-// add it to manifest.json's host_permissions alongside localhost:3000.
-const PROD_API_BASE_URL = "https://TODO-your-production-domain.example.com";
+const PROD_API_BASE_URL = "https://junkai-coral.vercel.app";
 
 const API_BASE_URL = DEV_MODE ? DEV_API_BASE_URL : PROD_API_BASE_URL;
