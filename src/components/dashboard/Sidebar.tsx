@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { HistoryQuestion } from "@/lib/types";
 import { PlusIcon, SidebarIcon } from "./icons";
 import { HistoryItem } from "./HistoryItem";
@@ -29,7 +30,10 @@ export function Sidebar({
   return (
     <>
       <div className="brand-row">
-        <span className="brand">JunkAi</span>
+        <span className="brand">
+          <Image src="/brand/logo-mark.png" alt="" width={18} height={18} />
+          JunkAi
+        </span>
         <button
           className="icon-btn"
           type="button"

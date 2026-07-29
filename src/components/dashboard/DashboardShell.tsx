@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -73,6 +74,21 @@ export function DashboardShell({
   );
   const [dragging, setDragging] = useState(false);
   const asideRef = useRef<HTMLElement>(null);
+
+  // Global, not scoped to a focused element on purpose - the sidebar's
+  // "New question" button advertises Ctrl/Cmd+K, so it needs to fire even
+  // while the student is mid-typing in the composer, the same way it would
+  // in any chat app that offers this shortcut.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        onNewQuestion();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onNewQuestion]);
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     if (!dragging || !asideRef.current) return;

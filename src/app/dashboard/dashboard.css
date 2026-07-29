@@ -64,6 +64,9 @@
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 600;
@@ -357,6 +360,10 @@
 }
 
 .wordmark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   font-family: var(--font-mono);
   font-size: 28px;
   font-weight: 600;

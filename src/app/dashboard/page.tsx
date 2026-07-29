@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { supabase, getClientAccessToken } from "@/lib/supabase";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
@@ -220,7 +221,10 @@ export default function DashboardPage() {
     >
       <div className="stage" data-mode={messages.length > 0 ? "active" : "idle"}>
         <div className="hero-copy">
-          <div className="wordmark">JunkAi</div>
+          <div className="wordmark">
+            <Image src="/brand/logo-mark.png" alt="" width={32} height={32} priority />
+            JunkAi
+          </div>
           <p className="tagline">
             Ask once. Benefit from every attempt before you — good and bad.
           </p>
