@@ -11,6 +11,9 @@ export default function Home() {
           A shared AI answer bank for student coding help. Ask once, and
           benefit from every attempt that came before you — good and bad.
         </p>
+        <p className="font-sans text-xs text-ink-faint">
+          For debugging and understanding — not for submitting as your own work.
+        </p>
         <div className="flex gap-3">
           <Link
             href="/login"

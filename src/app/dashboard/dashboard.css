@@ -663,6 +663,13 @@
   border-color: var(--color-ink-faint);
 }
 
+.composer-note {
+  font-size: 10.5px;
+  color: var(--color-ink-faint);
+  text-align: center;
+  margin: 0;
+}
+
 .chip[aria-pressed="true"] {
   background: var(--color-ink);
   color: var(--color-paper);

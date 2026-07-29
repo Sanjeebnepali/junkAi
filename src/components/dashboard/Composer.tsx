@@ -103,6 +103,10 @@ export function Composer({
             </button>
           ))}
         </div>
+
+        <p className="composer-note">
+          For debugging and understanding — not for submitting as your own work.
+        </p>
       </form>
     </div>
   );
