@@ -37,11 +37,20 @@ async function isExtensionEnabled() {
   return stored.extensionEnabled !== false;
 }
 
+// Bounds how long a student can be stuck on "Checking JunkAi's answer
+// bank..." if the backend hangs. checkOnly never touches the Mesh/HF
+// fallback chain (only ever costs at most an embedding call + a synthesis
+// call), so this is a generous ceiling, not a tight one.
+const CHECK_BANK_TIMEOUT_MS = 9000;
+
 async function callAsk(payload) {
   const token = await getAuthToken();
   if (!token) {
     return { error: "not_connected" };
   }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), CHECK_BANK_TIMEOUT_MS);
 
   let response;
   try {
@@ -52,10 +61,17 @@ async function callAsk(payload) {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
   } catch (error) {
+    if (error.name === "AbortError") {
+      console.warn(`[JunkAi] request to backend timed out after ${CHECK_BANK_TIMEOUT_MS}ms`);
+      return { error: "timeout" };
+    }
     console.error("[JunkAi] request to backend failed", error);
     return { error: "network_error" };
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   if (!response.ok) {

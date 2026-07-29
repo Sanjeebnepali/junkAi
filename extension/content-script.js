@@ -11,6 +11,13 @@ const RESPONSE_SETTLE_MS = 1500;
 // case the selector never matches or the platform changes its markup.
 const RESPONSE_WATCH_TIMEOUT_MS = 120000;
 const SAVE_PROMPT_AUTO_DISMISS_MS = 30000;
+// How many times (and how far apart) to re-check for the send button before
+// giving up - covers the site re-rendering it (disabled/re-enabled, icon
+// swap) during the CHECK_BANK round trip, which the querySelector at
+// release time would otherwise just miss once and silently fail. Chosen to
+// comfortably span a couple of render cycles without being noticeable.
+const SEND_BUTTON_RETRY_ATTEMPTS = 5;
+const SEND_BUTTON_RETRY_DELAY_MS = 150;
 
 function getSiteConfig() {
   return SITE_CONFIGS[location.hostname] || null;
@@ -110,6 +117,16 @@ function showUsedAnswerNotice(anchorEl, answer) {
   anchorEl.insertAdjacentElement("afterend", popup);
 }
 
+function showReleaseFailedNotice(anchorEl) {
+  removeById("junkai-release-failed");
+  const el = document.createElement("div");
+  el.id = "junkai-release-failed";
+  el.className = "junkai-popup";
+  el.textContent = "Couldn't resend automatically — please click send again.";
+  anchorEl.insertAdjacentElement("afterend", el);
+  window.setTimeout(() => removeById("junkai-release-failed"), SAVE_PROMPT_AUTO_DISMISS_MS);
+}
+
 function showSavePrompt(anchorEl, onYes) {
   removeById("junkai-save-prompt");
   const el = document.createElement("div");
@@ -180,10 +197,36 @@ async function handlePossibleSend(event) {
   );
 }
 
-function releaseSend(inputEl, questionText) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// The site can re-render the send button (disabled/re-enabled, swapped for
+// a different icon) while we were awaiting the CHECK_BANK round trip - a
+// single querySelector right at release time can land mid-re-render and
+// miss it entirely. Retry a few times, a render cycle apart, before
+// concluding it's genuinely gone rather than just transiently absent.
+async function findClickableSendButton(sendButtonSelector) {
+  for (let attempt = 0; attempt < SEND_BUTTON_RETRY_ATTEMPTS; attempt++) {
+    const btn = document.querySelector(sendButtonSelector);
+    if (btn && !btn.disabled) return btn;
+    await sleep(SEND_BUTTON_RETRY_DELAY_MS);
+  }
+  return null;
+}
+
+async function releaseSend(inputEl, questionText) {
   const config = getSiteConfig();
-  const sendBtn = config && document.querySelector(config.sendButtonSelector);
-  if (!sendBtn) return;
+  if (!config) return;
+
+  const sendBtn = await findClickableSendButton(config.sendButtonSelector);
+  if (!sendBtn) {
+    // The original event is long gone (preventDefault'd back in
+    // handlePossibleSend) - there's no way to resend automatically from
+    // here, so at least tell the student instead of doing nothing visibly.
+    showReleaseFailedNotice(inputEl);
+    return;
+  }
 
   releasingSend = true;
   sendBtn.click();
