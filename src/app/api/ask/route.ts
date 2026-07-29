@@ -37,7 +37,7 @@ async function buildPastMatches(matches: RawMatch[]): Promise<PastMatch[]> {
 
   const { data: pastAnswers, error } = await supabaseAdmin
     .from("answers")
-    .select("question_id, text, status")
+    .select("id, question_id, text, status, confidence_score")
     .in("question_id", matchedIds);
 
   if (error) {
@@ -50,9 +50,19 @@ async function buildPastMatches(matches: RawMatch[]): Promise<PastMatch[]> {
       questionText: match.text,
       answers: (pastAnswers ?? [])
         .filter((answer) => answer.question_id === match.id)
-        .map((answer) => ({ text: answer.text, status: answer.status })),
+        .map((answer) => ({
+          id: answer.id,
+          text: answer.text,
+          status: answer.status,
+          confidenceScore: answer.confidence_score,
+        })),
     }))
     .filter((match) => match.answers.length > 0);
+}
+
+/** Every past-answer id actually fed into a synthesis, across all matched questions - the provenance record's source rows. */
+function collectSourceAnswerIds(matches: PastMatch[]): string[] {
+  return matches.flatMap((match) => match.answers.map((answer) => answer.id));
 }
 
 // Runs via the service-role client: RLS restricts the user-scoped client
@@ -167,6 +177,9 @@ export async function POST(request: Request) {
     let isSynthesized: boolean;
     let sourceProvider: AnswerSourceProvider;
     let matchCount = 0;
+    // Populated only when isSynthesized - the past-answer ids fed into this
+    // synthesis, for the provenance record recorded further down.
+    let sourceAnswerIds: string[] = [];
 
     if (capturedAnswer) {
       answer = capturedAnswer;
@@ -191,6 +204,7 @@ export async function POST(request: Request) {
         if (isSynthesized) {
           answer = await synthesizeAnswer(question, pastMatches);
           sourceProvider = "internal_synthesis";
+          sourceAnswerIds = collectSourceAnswerIds(pastMatches);
         } else {
           const fallbackResult = await generateFreshAnswerWithFallback(question);
           answer = fallbackResult.answer;
@@ -255,6 +269,37 @@ export async function POST(request: Request) {
         category,
       }).catch((error) => {
         console.error("repeat-question detection failed", error);
+      });
+    });
+
+    // Confidence-system provenance: record which bank answers fed this
+    // synthesis so resolve_confidence_signals can later reward the ones
+    // that quietly kept working and penalize ones that keep failing across
+    // different students. Cross-user by nature (source answers usually
+    // belong to someone else), so this runs admin-side, not on the
+    // user-scoped client. No-op for fresh/captured answers - there's
+    // nothing to attribute provenance to.
+    if (isSynthesized) {
+      after(() => {
+        supabaseAdmin
+          .rpc("record_answer_matches", {
+            resulting_answer_id: savedAnswer.id,
+            source_answer_ids: sourceAnswerIds,
+            matched_user_id: user.id,
+          })
+          .then(({ error }) => {
+            if (error) console.error("record_answer_matches failed", error);
+          });
+      });
+    }
+
+    // Opportunistic on-read sweep (silent success / repeated cross-user
+    // failure / decay) - see resolve_confidence_signals. Runs on every
+    // request rather than a dedicated cron job; cheap, since the partial
+    // index on answer_matches keeps the pending set small.
+    after(() => {
+      supabaseAdmin.rpc("resolve_confidence_signals").then(({ error }) => {
+        if (error) console.error("resolve_confidence_signals failed", error);
       });
     });
 

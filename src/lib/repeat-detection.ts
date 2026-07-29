@@ -9,8 +9,6 @@ type Client = SupabaseClient<Database>;
 // the cross-user SIMILARITY_THRESHOLD in /api/ask, since this is an
 // automatic, unconfirmed signal rather than an explicit down vote.
 const REPEAT_SIMILARITY_THRESHOLD = 0.85;
-const CONFIDENCE_DECAY = 0.5;
-const CONFIDENCE_FLOOR = 0.05;
 
 export interface RepeatDetectionInput {
   client: Client;
@@ -24,9 +22,11 @@ export interface RepeatDetectionInput {
 /**
  * Implicit feedback: if the same user asked a near-duplicate question within
  * the last 15 minutes (see match_own_recent_questions), the earlier answer
- * probably didn't satisfy them even though nobody clicked down vote. Lowers
- * its confidence, flags it, and links the new answer back to it the same
- * way an explicit correction would - without ever deleting the old row.
+ * probably didn't satisfy them even though nobody clicked down vote. The
+ * confidence_score adjustment itself (old answer down, new answer up - it
+ * solved what the last one didn't) happens atomically in apply_repeat_signal,
+ * alongside the same possibly_unsatisfying/superseded/supersedes_answer_id
+ * bookkeeping this already did - without ever deleting the old row.
  */
 export async function detectAndLinkRepeatQuestion({
   client,
@@ -53,7 +53,7 @@ export async function detectAndLinkRepeatQuestion({
 
   const { data: earlierAnswer, error: answerError } = await client
     .from("answers")
-    .select("id, confidence")
+    .select("id")
     .eq("question_id", earlierMatch.id)
     .eq("status", "accepted")
     .order("created_at", { ascending: false })
@@ -66,28 +66,12 @@ export async function detectAndLinkRepeatQuestion({
   }
   if (!earlierAnswer) return;
 
-  const nextConfidence = Math.max(earlierAnswer.confidence * CONFIDENCE_DECAY, CONFIDENCE_FLOOR);
+  const { error: signalError } = await client.rpc("apply_repeat_signal", {
+    old_answer_id: earlierAnswer.id,
+    new_answer_id: newAnswerId,
+  });
 
-  const { error: updateOldError } = await client
-    .from("answers")
-    .update({
-      possibly_unsatisfying: true,
-      confidence: nextConfidence,
-      status: "superseded",
-    })
-    .eq("id", earlierAnswer.id);
-
-  if (updateOldError) {
-    console.error("marking earlier answer possibly_unsatisfying failed", updateOldError);
-    return;
-  }
-
-  const { error: linkError } = await client
-    .from("answers")
-    .update({ supersedes_answer_id: earlierAnswer.id })
-    .eq("id", newAnswerId);
-
-  if (linkError) {
-    console.error("linking new answer to earlier one failed", linkError);
+  if (signalError) {
+    console.error("apply_repeat_signal failed", signalError);
   }
 }

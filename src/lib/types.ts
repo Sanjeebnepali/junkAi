@@ -34,7 +34,8 @@ export interface Answer {
   upvotes: number;
   downvotes: number;
   possibly_unsatisfying: boolean;
-  confidence: number;
+  confidence_score: number;
+  confidence_updated_at: string;
   supersedes_answer_id: string | null;
   source_provider: AnswerSourceProvider | null;
   created_at: string;

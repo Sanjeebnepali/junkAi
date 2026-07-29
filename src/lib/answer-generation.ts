@@ -10,9 +10,18 @@ import type { AnswerSourceProvider } from "@/lib/types";
 // a hardcoded version number would (already bit us once in this project).
 const ANSWER_MODEL = "gemini-flash-latest";
 
+// Tiers shown to the model in synthesis - see synthesizeAnswer(). Deliberately
+// asymmetric: it takes less negative evidence than positive to warn against
+// an answer, since a wrong "fix" actively misleads a student while an
+// unproven one is merely unremarkable.
+const HIGH_CONFIDENCE_THRESHOLD = 3;
+const LOW_CONFIDENCE_THRESHOLD = -3;
+
 export interface PastAnswer {
+  id: string;
   text: string;
   status: string;
+  confidenceScore: number;
 }
 
 export interface PastMatch {
@@ -93,14 +102,25 @@ export async function generateFreshAnswerWithFallback(
   }
 }
 
+function confidenceLabel(score: number): string {
+  if (score >= HIGH_CONFIDENCE_THRESHOLD) return "HIGH CONFIDENCE";
+  if (score <= LOW_CONFIDENCE_THRESHOLD) return "LOW CONFIDENCE - known not to work";
+  return "unproven";
+}
+
 export async function synthesizeAnswer(
   question: string,
   matches: PastMatch[],
 ): Promise<string> {
   const context = matches
     .map((match, index) => {
-      const answerLines = match.answers
-        .map((answer) => `  - [${answer.status}] ${answer.text}`)
+      // Highest-confidence answers first, so the model sees the likely fix
+      // before anything unproven or known-bad, not just source order.
+      const sortedAnswers = [...match.answers].sort(
+        (a, b) => b.confidenceScore - a.confidenceScore,
+      );
+      const answerLines = sortedAnswers
+        .map((answer) => `  - [${confidenceLabel(answer.confidenceScore)}] ${answer.text}`)
         .join("\n");
       return `Past question ${index + 1}: "${match.questionText}"\n${answerLines}`;
     })
@@ -111,7 +131,7 @@ export async function synthesizeAnswer(
 ${question}
 """
 
-Prior attempts from similar past questions (some marked "rejected" by the student who received them - a rejection does not mean the content is useless; it may still contain the missing piece for THIS question, so consider all of them, including rejected ones, when extracting the working fix):
+Prior attempts from similar past questions. Confidence is earned from real behavior across every student who saw each answer (repeat-question patterns, silent success, votes) - it is not one person's opinion, so weigh it accordingly:
 
 ${context}
 
