@@ -65,3 +65,37 @@ export async function getClientAccessToken(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
 }
+
+export interface SessionTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+/** Client-side helper: both tokens, for flows (like the extension connect button) that need to refresh later, not just make one authenticated call now. */
+export async function getClientSessionTokens(): Promise<SessionTokens | null> {
+  const { data } = await supabase.auth.getSession();
+  const session = data.session;
+  if (!session) return null;
+  return { accessToken: session.access_token, refreshToken: session.refresh_token };
+}
+
+/**
+ * Exchanges a refresh token for a new access/refresh pair. Uses a fresh
+ * client per call, not the shared `supabase` singleton - refreshSession()
+ * updates the calling client's own in-memory session state, and that
+ * singleton is reused across concurrent server requests for unrelated
+ * users' tokens.
+ */
+export async function refreshAccessToken(
+  refreshToken: string,
+): Promise<SessionTokens | null> {
+  const client = createClient<Database>(supabaseUrl, supabaseAnonKey);
+  const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
+  if (error || !data.session) {
+    return null;
+  }
+  return {
+    accessToken: data.session.access_token,
+    refreshToken: data.session.refresh_token,
+  };
+}

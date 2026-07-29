@@ -146,3 +146,13 @@ export interface UpdateQuestionResponse {
   questionId: string;
   isShareable: boolean;
 }
+
+/** Used by the browser extension to silently refresh its stored session without asking the student to reconnect. */
+export interface RefreshTokenRequestBody {
+  refreshToken: string;
+}
+
+export interface RefreshTokenResponse {
+  accessToken: string;
+  refreshToken: string;
+}

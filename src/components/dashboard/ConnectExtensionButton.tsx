@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getClientAccessToken } from "@/lib/supabase";
+import { getClientSessionTokens } from "@/lib/supabase";
 
 type CopyState = "idle" | "pending" | "success" | "error";
 const FLASH_DURATION_MS = 2000;
@@ -11,15 +11,17 @@ export function ConnectExtensionButton() {
 
   async function handleClick() {
     setState("pending");
-    const token = await getClientAccessToken();
-    if (!token) {
+    const tokens = await getClientSessionTokens();
+    if (!tokens) {
       setState("error");
       window.setTimeout(() => setState("idle"), FLASH_DURATION_MS);
       return;
     }
 
     try {
-      await navigator.clipboard.writeText(token);
+      // Both tokens, so the extension can silently refresh itself instead
+      // of needing this pasted again every time the access token expires.
+      await navigator.clipboard.writeText(JSON.stringify(tokens));
       setState("success");
     } catch {
       setState("error");
@@ -47,8 +49,9 @@ export function ConnectExtensionButton() {
         {label}
       </button>
       <p className="text-[10px] leading-tight text-ink-faint">
-        Copies a token for the JunkAi browser extension. Expires in about an
-        hour — reconnect if checks stop working.
+        Copies a connection code for the JunkAi browser extension. It
+        refreshes itself automatically — you shouldn&apos;t need to
+        reconnect unless you sign out everywhere.
       </p>
     </div>
   );

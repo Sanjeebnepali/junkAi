@@ -127,6 +127,20 @@ function showReleaseFailedNotice(anchorEl) {
   window.setTimeout(() => removeById("junkai-release-failed"), SAVE_PROMPT_AUTO_DISMISS_MS);
 }
 
+// background.js silently refreshes an expired token on every check - this
+// only fires when that refresh itself failed (e.g. signed out everywhere),
+// the one case that actually needs surfacing rather than quietly letting
+// the message through like any other miss.
+function showReauthNotice(anchorEl) {
+  removeById("junkai-reauth-notice");
+  const el = document.createElement("div");
+  el.id = "junkai-reauth-notice";
+  el.className = "junkai-popup";
+  el.textContent = "JunkAi's connection expired — reconnect from the extension popup.";
+  anchorEl.insertAdjacentElement("afterend", el);
+  window.setTimeout(() => removeById("junkai-reauth-notice"), SAVE_PROMPT_AUTO_DISMISS_MS);
+}
+
 function showSavePrompt(anchorEl, onYes) {
   removeById("junkai-save-prompt");
   const el = document.createElement("div");
@@ -174,6 +188,15 @@ async function handlePossibleSend(event) {
   showLoadingIndicator(inputEl);
   const result = await sendToBackground({ type: "CHECK_BANK", question: questionText });
   removeById("junkai-loading");
+
+  if (result.error === "reauth_required") {
+    // The one error worth telling the student about - background.js
+    // already tried a silent refresh and it genuinely failed. Still never
+    // blocks their message either way.
+    showReauthNotice(inputEl);
+    releaseSend(inputEl, questionText);
+    return;
+  }
 
   if (result.error || !result.matchCount) {
     // No match, or the check itself failed - never block the student

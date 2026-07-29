@@ -18,16 +18,37 @@ enabledToggle.addEventListener("change", async () => {
   await chrome.storage.local.set({ extensionEnabled: enabledToggle.checked });
 });
 
+// The dashboard's "Connect extension" button copies {accessToken,
+// refreshToken} as JSON. Falling back to treating the paste as a bare
+// access token keeps this working for anyone who copied before the
+// connect flow started including a refresh token - it just won't be able
+// to silently refresh itself, same as before.
+function parsePastedTokens(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.accessToken) {
+      return { accessToken: parsed.accessToken, refreshToken: parsed.refreshToken };
+    }
+  } catch {
+    /* not JSON - fall through to legacy bare-token handling below */
+  }
+  return { accessToken: raw, refreshToken: undefined };
+}
+
 saveTokenBtn.addEventListener("click", async () => {
-  const token = tokenInput.value.trim();
-  if (!token) return;
-  await chrome.storage.local.set({ authToken: token });
+  const raw = tokenInput.value.trim();
+  if (!raw) return;
+
+  const { accessToken, refreshToken } = parsePastedTokens(raw);
+  if (!accessToken) return;
+
+  await chrome.storage.local.set({ authToken: accessToken, refreshToken });
   tokenInput.value = "";
   refreshStatus();
 });
 
 disconnectBtn.addEventListener("click", async () => {
-  await chrome.storage.local.remove("authToken");
+  await chrome.storage.local.remove(["authToken", "refreshToken"]);
   refreshStatus();
 });
 
