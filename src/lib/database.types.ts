@@ -14,32 +14,44 @@ export type Database = {
     Tables: {
       answers: {
         Row: {
+          confidence: number;
           created_at: string;
           downvotes: number;
           id: string;
           is_synthesized: boolean;
+          possibly_unsatisfying: boolean;
           question_id: string;
+          source_provider: string | null;
           status: Database["public"]["Enums"]["answer_status"];
+          supersedes_answer_id: string | null;
           text: string;
           upvotes: number;
         };
         Insert: {
+          confidence?: number;
           created_at?: string;
           downvotes?: number;
           id?: string;
           is_synthesized?: boolean;
+          possibly_unsatisfying?: boolean;
           question_id: string;
+          source_provider?: string | null;
           status?: Database["public"]["Enums"]["answer_status"];
+          supersedes_answer_id?: string | null;
           text: string;
           upvotes?: number;
         };
         Update: {
+          confidence?: number;
           created_at?: string;
           downvotes?: number;
           id?: string;
           is_synthesized?: boolean;
+          possibly_unsatisfying?: boolean;
           question_id?: string;
+          source_provider?: string | null;
           status?: Database["public"]["Enums"]["answer_status"];
+          supersedes_answer_id?: string | null;
           text?: string;
           upvotes?: number;
         };
@@ -49,6 +61,13 @@ export type Database = {
             columns: ["question_id"];
             isOneToOne: false;
             referencedRelation: "questions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "answers_supersedes_answer_id_fkey";
+            columns: ["supersedes_answer_id"];
+            isOneToOne: false;
+            referencedRelation: "answers";
             referencedColumns: ["id"];
           },
         ];
@@ -91,8 +110,75 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      apply_answer_correction: {
+        Args: {
+          correction_text: string;
+          target_old_answer_id: string;
+          target_question_id: string;
+        };
+        Returns: {
+          confidence: number;
+          created_at: string;
+          downvotes: number;
+          id: string;
+          is_synthesized: boolean;
+          possibly_unsatisfying: boolean;
+          question_id: string;
+          source_provider: string | null;
+          status: Database["public"]["Enums"]["answer_status"];
+          supersedes_answer_id: string | null;
+          text: string;
+          upvotes: number;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "answers";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      apply_answer_vote: {
+        Args: { target_answer_id: string; vote_kind: string };
+        Returns: {
+          confidence: number;
+          created_at: string;
+          downvotes: number;
+          id: string;
+          is_synthesized: boolean;
+          possibly_unsatisfying: boolean;
+          question_id: string;
+          source_provider: string | null;
+          status: Database["public"]["Enums"]["answer_status"];
+          supersedes_answer_id: string | null;
+          text: string;
+          upvotes: number;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "answers";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      match_own_recent_questions: {
+        Args: {
+          filter_category?: string;
+          match_count?: number;
+          query_embedding: string;
+        };
+        Returns: {
+          category: string;
+          id: string;
+          similarity: number;
+          text: string;
+        }[];
+      };
       match_questions: {
-        Args: { match_count?: number; query_embedding: string };
+        Args: {
+          filter_category?: string;
+          match_count?: number;
+          query_embedding: string;
+        };
         Returns: {
           category: string;
           id: string;

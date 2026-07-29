@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "JunkAi - Check Shared Answers First",
+  "version": "0.1.0",
+  "description": "Checks JunkAi's shared answer bank before you ask an AI chatbot a coding question, and lets you save their answers back to the bank.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://localhost:3000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://www.perplexity.ai/*",
+        "https://chat.qwen.ai/*",
+        "https://wenxin.baidu.com/*",
+        "https://chatglm.cn/*",
+        "https://grok.com/*",
+        "https://copilot.microsoft.com/*",
+        "https://chat.mistral.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://poe.com/*",
+        "https://character.ai/*",
+        "https://pi.ai/*",
+        "https://you.com/*",
+        "https://huggingface.co/chat/*",
+        "https://www.meta.ai/*",
+        "https://www.kimi.com/*"
+      ],
+      "js": ["config.js", "site-configs.js", "content-script.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

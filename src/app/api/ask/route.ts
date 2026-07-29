@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import {
   getBearerToken,
   verifyAccessToken,
@@ -7,11 +7,17 @@ import {
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { generateEmbedding, toPgVector } from "@/lib/embeddings";
 import {
-  generateFreshAnswer,
+  generateFreshAnswerWithFallback,
   synthesizeAnswer,
   type PastMatch,
 } from "@/lib/answer-generation";
-import type { AskRequestBody, AskResponse } from "@/lib/types";
+import { detectAndLinkRepeatQuestion } from "@/lib/repeat-detection";
+import type {
+  AnswerSourceProvider,
+  AskCheckResponse,
+  AskRequestBody,
+  AskResponse,
+} from "@/lib/types";
 
 // Below this cosine similarity, a past question isn't considered close
 // enough to draw on - fresh generation is more honest than forcing a
@@ -49,6 +55,36 @@ async function buildPastMatches(matches: RawMatch[]): Promise<PastMatch[]> {
     .filter((match) => match.answers.length > 0);
 }
 
+// Runs via the service-role client: RLS restricts the user-scoped client
+// to that user's own rows, so cross-user matching against other users'
+// shareable questions has to happen admin-side. match_questions() itself
+// already filters is_shareable = true and deleted_at is null, and scopes
+// to filter_category when given (falling back to searching every category
+// itself if that category is too sparse).
+async function findPastMatches(
+  vector: string,
+  category: string | null,
+): Promise<PastMatch[]> {
+  const { data: rawMatches, error: matchError } = await supabaseAdmin.rpc(
+    "match_questions",
+    { query_embedding: vector, match_count: MAX_MATCHES, filter_category: category ?? undefined },
+  );
+
+  if (matchError) {
+    console.error("match_questions failed", matchError);
+    throw new Error("match_failed");
+  }
+
+  const relevantMatches = (rawMatches ?? []).filter(
+    (match) => match.similarity >= SIMILARITY_THRESHOLD,
+  );
+
+  // Pull every linked answer regardless of status - a "rejected" answer
+  // may still hold the missing piece for this new question. Matches with
+  // no answers at all contribute nothing, so they're dropped here too.
+  return relevantMatches.length > 0 ? await buildPastMatches(relevantMatches) : [];
+}
+
 export async function POST(request: Request) {
   try {
     const token = getBearerToken(request);
@@ -68,9 +104,18 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    const question = body.question.trim();
+    if (body.checkOnly && body.capturedAnswer) {
+      return NextResponse.json(
+        { error: "checkOnly and capturedAnswer are mutually exclusive" },
+        { status: 400 },
+      );
+    }
 
-    // Step 1 - Embed
+    const question = body.question.trim();
+    const category = body.category ?? null;
+
+    // Step 1 - Check internal bank first (always, no cost): embed the
+    // question, then search via pgvector cosine similarity.
     let embedding: number[];
     try {
       embedding = await generateEmbedding(question);
@@ -80,43 +125,84 @@ export async function POST(request: Request) {
     }
     const vector = toPgVector(embedding);
 
-    // Step 2 - Match. Runs via the service-role client: RLS restricts the
-    // user-scoped client to that user's own rows, so cross-user matching
-    // against other users' shareable questions has to happen admin-side.
-    // match_questions() itself already filters is_shareable/deleted_at.
-    const { data: rawMatches, error: matchError } = await supabaseAdmin.rpc(
-      "match_questions",
-      { query_embedding: vector, match_count: MAX_MATCHES },
-    );
+    // ---------- checkOnly: read-only bank check for the browser
+    // extension's before-send interception. Never saves anything, and
+    // never falls through to Mesh/Gemini on a miss - a check that goes
+    // nowhere (message ends up going to the AI platform normally)
+    // shouldn't burn API credits generating an answer nobody sees. ----------
+    if (body.checkOnly) {
+      let pastMatches: PastMatch[];
+      try {
+        pastMatches = await findPastMatches(vector, category);
+      } catch {
+        return NextResponse.json({ error: "match_failed" }, { status: 500 });
+      }
 
-    if (matchError) {
-      console.error("match_questions failed", matchError);
-      return NextResponse.json({ error: "match_failed" }, { status: 500 });
+      if (pastMatches.length === 0) {
+        const response: AskCheckResponse = { matchCount: 0, isSynthesized: false };
+        return NextResponse.json(response);
+      }
+
+      try {
+        const answer = await synthesizeAnswer(question, pastMatches);
+        const response: AskCheckResponse = {
+          matchCount: pastMatches.length,
+          isSynthesized: true,
+          answer,
+        };
+        return NextResponse.json(response);
+      } catch (error) {
+        console.error("checkOnly synthesis failed", error);
+        return NextResponse.json({ error: "generation_failed" }, { status: 502 });
+      }
     }
 
-    const relevantMatches = (rawMatches ?? []).filter(
-      (match) => match.similarity >= SIMILARITY_THRESHOLD,
-    );
-
-    // Pull every linked answer regardless of status - a "rejected" answer
-    // may still hold the missing piece for this new question. Matches with
-    // no answers at all contribute nothing, so they're dropped here too.
-    const pastMatches =
-      relevantMatches.length > 0 ? await buildPastMatches(relevantMatches) : [];
-
-    // Step 3 - Decide
-    const isSynthesized = pastMatches.length > 0;
+    // ---------- capturedAnswer: the browser extension captured
+    // ChatGPT/Claude/Gemini's own response and the student opted to save
+    // it. Use that text as-is - no matching, no synthesis, no generation,
+    // since regenerating our own answer would defeat the point of saving
+    // what the platform actually said. ----------
+    const capturedAnswer = body.capturedAnswer?.trim();
     let answer: string;
-    try {
-      answer = isSynthesized
-        ? await synthesizeAnswer(question, pastMatches)
-        : await generateFreshAnswer(question);
-    } catch (error) {
-      console.error("answer generation failed", error);
-      return NextResponse.json({ error: "generation_failed" }, { status: 502 });
+    let isSynthesized: boolean;
+    let sourceProvider: AnswerSourceProvider;
+    let matchCount = 0;
+
+    if (capturedAnswer) {
+      answer = capturedAnswer;
+      isSynthesized = false;
+      sourceProvider = "extension_capture";
+    } else {
+      // Step 2 - If the bank has matches, synthesize from them and skip
+      // steps 3-4 entirely. Otherwise fall through to the Mesh -> Gemini
+      // fallback chain (steps 3-4, inside generateFreshAnswerWithFallback:
+      // try Mesh with a 10s timeout, and on any failure/timeout fall back
+      // to direct Gemini so the student always gets an answer either way).
+      let pastMatches: PastMatch[];
+      try {
+        pastMatches = await findPastMatches(vector, category);
+      } catch {
+        return NextResponse.json({ error: "match_failed" }, { status: 500 });
+      }
+      matchCount = pastMatches.length;
+      isSynthesized = pastMatches.length > 0;
+
+      try {
+        if (isSynthesized) {
+          answer = await synthesizeAnswer(question, pastMatches);
+          sourceProvider = "internal_synthesis";
+        } else {
+          const fallbackResult = await generateFreshAnswerWithFallback(question);
+          answer = fallbackResult.answer;
+          sourceProvider = fallbackResult.sourceProvider;
+        }
+      } catch (error) {
+        console.error("answer generation failed", error);
+        return NextResponse.json({ error: "generation_failed" }, { status: 502 });
+      }
     }
 
-    // Step 4 - Save & respond. User-scoped client for both writes, so RLS
+    // Step 5 - Save & respond. User-scoped client for both writes, so RLS
     // keeps enforcing that this question/answer really belongs to this user.
     const client = createUserScopedClient(token);
 
@@ -126,7 +212,7 @@ export async function POST(request: Request) {
         user_id: user.id,
         text: question,
         embedding: vector,
-        category: body.category ?? null,
+        category,
       })
       .select("id")
       .single();
@@ -136,24 +222,51 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "save_failed" }, { status: 500 });
     }
 
-    const { error: answerInsertError } = await client.from("answers").insert({
-      question_id: savedQuestion.id,
-      text: answer,
-      is_synthesized: isSynthesized,
-      status: "accepted",
-    });
+    const { data: savedAnswer, error: answerInsertError } = await client
+      .from("answers")
+      .insert({
+        question_id: savedQuestion.id,
+        text: answer,
+        is_synthesized: isSynthesized,
+        status: "accepted",
+        source_provider: sourceProvider,
+      })
+      .select("id")
+      .single();
 
-    if (answerInsertError) {
+    if (answerInsertError || !savedAnswer) {
       console.error("answer insert failed", answerInsertError);
       return NextResponse.json({ error: "save_failed" }, { status: 500 });
     }
 
+    // Implicit feedback: check whether this user just re-asked something
+    // near-identical to a question of theirs from the last 15 minutes -
+    // this applies just as well to a captured answer (e.g. they asked
+    // JunkAi, weren't satisfied, then asked ChatGPT the same thing and
+    // saved that instead). Scheduled via after() so it runs post-response
+    // and never adds latency to what the student sees - reuses the
+    // embedding already computed above instead of paying for a second one.
+    after(() => {
+      detectAndLinkRepeatQuestion({
+        client,
+        newQuestionId: savedQuestion.id,
+        newAnswerId: savedAnswer.id,
+        queryEmbedding: vector,
+        category,
+      }).catch((error) => {
+        console.error("repeat-question detection failed", error);
+      });
+    });
+
     // Never echo back matched questions/answers or any identifying data -
-    // only the final synthesized/generated text goes to the client.
+    // only the final synthesized/generated/captured text goes to the client.
     const response: AskResponse = {
+      questionId: savedQuestion.id,
+      answerId: savedAnswer.id,
       answer,
       isSynthesized,
-      matchCount: pastMatches.length,
+      matchCount,
+      sourceProvider,
     };
 
     return NextResponse.json(response);

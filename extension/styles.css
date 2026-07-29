@@ -1,0 +1,153 @@
+/* JunkAi extension styles - the loading indicator/match popup/save prompt
+   injected into chatgpt.com/claude.ai/gemini.google.com, plus popup.html's
+   toggle/connect UI. Deliberately plain black-and-white/monospace to match
+   the rest of JunkAi's design system - this file can't share the web
+   app's Tailwind tokens across the extension boundary, so the same look
+   is reproduced directly here instead. */
+
+.junkai-loading,
+.junkai-popup {
+  all: initial;
+  display: block;
+  box-sizing: border-box;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #000;
+  background: #fff;
+  border: 1px solid #000;
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 6px 0;
+  max-width: 420px;
+  position: relative;
+  z-index: 2147483647;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+@media (prefers-color-scheme: dark) {
+  .junkai-loading,
+  .junkai-popup {
+    color: #fff;
+    background: #000;
+    border-color: #fff;
+  }
+}
+
+.junkai-popup-header {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.junkai-popup-answer {
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px 0;
+  border-top: 1px solid rgba(128, 128, 128, 0.3);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+  margin: 6px 0;
+}
+
+.junkai-popup-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.junkai-save-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.junkai-btn {
+  all: unset;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 5px 10px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.junkai-btn:hover {
+  opacity: 0.7;
+}
+
+.junkai-btn-primary {
+  color: #fff;
+  background: #000;
+  border-color: #000;
+}
+
+@media (prefers-color-scheme: dark) {
+  .junkai-btn-primary {
+    color: #000;
+    background: #fff;
+    border-color: #fff;
+  }
+}
+
+/* ---------- popup.html ---------- */
+
+.junkai-popup-body {
+  all: initial;
+  display: block;
+  box-sizing: border-box;
+  width: 280px;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 12.5px;
+  color: #000;
+  background: #fff;
+  padding: 14px;
+}
+
+.junkai-popup-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.junkai-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+
+.junkai-popup-section {
+  border-top: 1px solid #d4d4d4;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.junkai-status {
+  font-size: 11px;
+  color: #6b6b6b;
+}
+
+.junkai-status-connected {
+  color: #000;
+  font-weight: 600;
+}
+
+#tokenInput {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border: 1px solid #d4d4d4;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.junkai-hint {
+  font-size: 10.5px;
+  color: #6b6b6b;
+  line-height: 1.4;
+  margin: 4px 0 0;
+}

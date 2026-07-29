@@ -30,22 +30,33 @@ I tested this directly with two fake accounts and confirmed: cross-student match
 
 **Auth**: sign up / log in works, and it's built so a future phone app could use the exact same login system (not something tied only to the web browser).
 
----
+**The redesigned dashboard look (the "Kimi-style" one you liked)** — now live in the real app, not just the demo
+The resizable/collapsible sidebar, chat bubbles, copy/edit buttons, category chips, the wider layout, and the new fonts/colors are now built into the actual `/dashboard` route (`src/components/dashboard/*`, `src/app/dashboard/dashboard.css`), wired to real auth, real `/api/ask`, and a new `/api/questions` endpoint that lists your real question history for the sidebar (previously the sidebar's "history" only existed as fake seeded data in the demo). Login, signup, and the landing page were also restyled to the same design tokens (`globals.css`) so the whole app is visually consistent, not just the dashboard.
 
-## ⚠️ Built, but not connected to the real app yet
+The design demo artifact (the standalone mockup shared earlier in chat) is now superseded — it was never real code to begin with (a single self-contained HTML/CSS/JS artifact, not part of this repo), so there's nothing to delete from the codebase. Treat it as a historical reference only; the real app is now the one source of truth for this design.
 
-**The redesigned dashboard look (the "Kimi-style" one you liked)**
-Everything you saw and gave feedback on — the resizable sidebar, chat bubbles, copy/edit buttons, the wider layout, the fixed fonts and colors — **only exists in a separate demo page**, not in the real app. The actual JunkAi app you'd run right now still looks like the older, plainer design from before that redesign conversation.
+One deliberate simplification versus the demo: the demo faked multi-turn "sessions" (a sidebar entry could hold several back-and-forth messages). The sidebar still shows one entry per *question asked* rather than grouping multiple questions into a session - but answers themselves now do form a real linked chain under the hood (see feedback/corrections below), so this is narrower than it first sounds.
 
-**What this means**: all that design work is essentially a blueprint that still needs to be rebuilt into the real code. It's not wasted — we know exactly what it should look like — it's just not there yet.
+The demo's file-attach button was left out of the real app entirely, since there's no real file-analysis backend behind it (see below).
+
+**👍/👎 feedback, corrections, and automatic repeat-question detection (`/api/feedback`, `/api/ask`)**
+`/api/feedback` is fully real now, not a placeholder:
+- 👍 increments upvotes and keeps the answer `accepted`
+- 👎 increments downvotes, marks the answer `rejected`, and reveals a small "suggest a better answer" box right there in the chat
+- Submitting a correction saves the student's replacement text as a **new** answer row linked to the same question, marks the old answer `superseded`, and marks the new one `accepted` - the old row is never deleted, since a different question might still find it useful later
+
+On top of the explicit buttons, `/api/ask` now also does **implicit** feedback detection: if you ask a highly similar question (≥85% match) to one of your own from the last 15 minutes, the earlier answer automatically gets `possibly_unsatisfying = true`, its trust `confidence` score gets halved, it's marked `superseded`, and the new answer is linked back to it (`supersedes_answer_id`) - the same linking mechanism as an explicit correction, just triggered by the pattern instead of a click. This runs after the response is already sent to the student (via Next's `after()`), so it never adds latency to what they see. Tested live: asked "How do I reverse a string in Python?" then "How can I reverse a string in Python?" ~20s later, and confirmed the first answer's confidence dropped from 1 → 0.5 and got linked to the second.
+
+**Privacy toggle - "Exclude from shared bank"**
+Every question defaults to `is_shareable = true` (no popup, no extra step). Each sidebar history item now has a small eye icon (visible on hover, or always visible once excluded) that flips it to `false` immediately - no confirm dialog, just a plain-language tooltip explaining that it stops future matching but can't undo answers other students already received. Verified live: toggling it off is persisted in the database instantly, and `match_questions` (the function `/api/ask` uses for cross-user matching) already filters `is_shareable = true` at the database level, confirmed by reading its live deployed definition, not just the migration file.
 
 ---
 
 ## ❌ Not built yet
 
-- **👍/👎 feedback and follow-up corrections** — there's a button for it in the app, but the backend behind it (`/api/feedback`) doesn't actually do anything yet (it's a placeholder)
-- **File/photo upload and analysis** — only faked in the design demo; no real version exists (would need new work: file storage + AI that can read images)
-- **Category-based search scoping** — the idea of tagging questions as "Python", "Java", etc. to keep matches accurate exists in the plan but isn't fully wired into the real search yet
+- **File/photo upload and analysis** — only faked in the original design demo; deliberately left out of the real dashboard (no attach button) since there's no real backend for it yet
+- **Category-based search scoping** — the dashboard sends your chosen category (Python/JavaScript/Data Structures/Web Dev/Java) along with each question and it's saved on the row, but `match_questions` doesn't use it to scope similarity search yet — matching is still category-blind
+- **Sidebar session grouping** — history is still one entry per question asked, not a growing multi-turn thread the way the design demo faked it (see note above)
 - **Browser extension** (the "use it inside ChatGPT/Claude directly" idea) — not started, this was always planned for later
 - **`/api/synthesize`** — this used to be planned as its own step, but that logic now lives inside `/api/ask` instead, so this route is just unused leftover at this point
 
@@ -60,10 +71,9 @@ Everything you saw and gave feedback on — the resizable sidebar, chat bubbles,
 
 ## Suggested next steps (pick whichever matters most to you)
 
-1. **Rebuild the real dashboard to match the Kimi-style demo** — biggest visible gap between what you've approved and what actually exists
-2. **Build `/api/feedback` for real** — so 👍/👎 and corrections actually save
-3. **Turn off email confirmation** (or I keep manually confirming test accounts) so signing up isn't blocked by rate limits
-4. **Wire up category tagging** into the real search
+1. **Turn off email confirmation** (or I keep manually confirming test accounts) so signing up isn't blocked by rate limits
+2. **Wire up category tagging** into the real search matching, not just storage
+3. **Group the sidebar by question chains** — now that corrections/repeat-detection link answers via `supersedes_answer_id`, the sidebar could show these as one growing thread instead of separate entries
 
 ---
 
@@ -72,5 +82,6 @@ Everything you saw and gave feedback on — the resizable sidebar, chat bubbles,
 - Project folder: `D:\JunkAi`
 - Supabase project: "JunkAi" (id `mhvjrbovvmokcmzwuvzh`)
 - Run locally: `npm run dev` from the project folder
-- Everything so far is committed to git (6 commits, see `git log`)
-- The design demo (not yet real code): the artifact link shared earlier in our chat — ask me to pull it back up if you've lost it
+- Everything so far is committed to git (see `git log`)
+- Latest migration: `supabase/migrations/20260728090000_feedback_and_repeat_detection.sql` (adds `answers.possibly_unsatisfying`, `answers.confidence`, `answers.supersedes_answer_id`, and the `apply_answer_vote`/`apply_answer_correction`/`match_own_recent_questions` functions) - applied directly to the live project, not just written to a file
+- The original design demo is now historical only - the real dashboard (`/dashboard`) is the current source of truth for this design

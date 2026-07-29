@@ -1,0 +1,270 @@
+// Injected into every site listed in manifest.json's content_scripts
+// matches. Site-specific selectors live in site-configs.js (loaded first,
+// defines the global SITE_CONFIGS), kept separate since that list only
+// grows as more platforms get verified.
+
+// How long the DOM must stay quiet before a streaming response is
+// considered "done" - these platforms render answers token-by-token, so
+// the MutationObserver fires continuously while the model is still typing.
+const RESPONSE_SETTLE_MS = 1500;
+// Safety net - stop watching a response no matter what after this long, in
+// case the selector never matches or the platform changes its markup.
+const RESPONSE_WATCH_TIMEOUT_MS = 120000;
+const SAVE_PROMPT_AUTO_DISMISS_MS = 30000;
+
+function getSiteConfig() {
+  return SITE_CONFIGS[location.hostname] || null;
+}
+
+function extractInputText(inputEl) {
+  if (!inputEl) return "";
+  if ("value" in inputEl) return inputEl.value.trim();
+  return (inputEl.textContent || "").trim();
+}
+
+function clearInput(inputEl) {
+  if (!inputEl) return;
+  if ("value" in inputEl) {
+    inputEl.value = "";
+  } else {
+    inputEl.textContent = "";
+  }
+  inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function sendToBackground(message) {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(message, (response) => resolve(response || {}));
+  });
+}
+
+// ---------- injected UI ----------
+
+function removeById(id) {
+  document.getElementById(id)?.remove();
+}
+
+function createButton(text, primary, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = primary ? "junkai-btn junkai-btn-primary" : "junkai-btn";
+  btn.textContent = text;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+/** Shared shell for the two answer-bearing popups (match found / used answer). */
+function createAnswerPopup(id, headerText, answerText) {
+  removeById(id);
+  const popup = document.createElement("div");
+  popup.id = id;
+  popup.className = "junkai-popup";
+
+  const header = document.createElement("div");
+  header.className = "junkai-popup-header";
+  header.textContent = headerText;
+
+  const answerEl = document.createElement("div");
+  answerEl.className = "junkai-popup-answer";
+  answerEl.textContent = answerText;
+
+  popup.append(header, answerEl);
+  return popup;
+}
+
+function showLoadingIndicator(anchorEl) {
+  removeById("junkai-loading");
+  const el = document.createElement("div");
+  el.id = "junkai-loading";
+  el.className = "junkai-loading";
+  el.textContent = "Checking JunkAi's answer bank…";
+  anchorEl.insertAdjacentElement("afterend", el);
+}
+
+function showMatchPopup(anchorEl, { answer, matchCount }, { onUseAnswer, onAskAnyway }) {
+  const popup = createAnswerPopup(
+    "junkai-match-popup",
+    `JunkAi found ${matchCount} similar past question${matchCount === 1 ? "" : "s"}`,
+    answer,
+  );
+  const actions = document.createElement("div");
+  actions.className = "junkai-popup-actions";
+  actions.append(
+    createButton("Use this answer", true, () => {
+      removeById("junkai-match-popup");
+      onUseAnswer();
+    }),
+    createButton("Ask anyway", false, () => {
+      removeById("junkai-match-popup");
+      onAskAnyway();
+    }),
+  );
+  popup.appendChild(actions);
+  anchorEl.insertAdjacentElement("afterend", popup);
+}
+
+function showUsedAnswerNotice(anchorEl, answer) {
+  removeById("junkai-match-popup");
+  const popup = createAnswerPopup("junkai-used-answer", "From JunkAi's shared answer bank", answer);
+  popup.appendChild(createButton("Dismiss", false, () => removeById("junkai-used-answer")));
+  anchorEl.insertAdjacentElement("afterend", popup);
+}
+
+function showSavePrompt(anchorEl, onYes) {
+  removeById("junkai-save-prompt");
+  const el = document.createElement("div");
+  el.id = "junkai-save-prompt";
+  el.className = "junkai-popup junkai-save-prompt";
+
+  const label = document.createElement("span");
+  label.textContent = "Save this to help other students?";
+  el.append(
+    label,
+    createButton("Yes", true, () => {
+      removeById("junkai-save-prompt");
+      onYes();
+    }),
+    createButton("No", false, () => removeById("junkai-save-prompt")),
+  );
+  anchorEl.insertAdjacentElement("afterend", el);
+
+  // Ignored/dismissed = do nothing, per spec - just clean up on a timer.
+  window.setTimeout(() => removeById("junkai-save-prompt"), SAVE_PROMPT_AUTO_DISMISS_MS);
+}
+
+// ---------- before-send interception ----------
+
+// Guards against the programmatic click below re-entering this same
+// listener (it's bound to the same send button) and intercepting itself.
+let releasingSend = false;
+
+async function handlePossibleSend(event) {
+  if (releasingSend) return; // this IS the release click - let it through
+
+  const config = getSiteConfig();
+  if (!config) return;
+
+  const inputEl = document.querySelector(config.inputSelector);
+  const questionText = extractInputText(inputEl);
+  if (!questionText || !inputEl) return;
+
+  const { enabled } = await sendToBackground({ type: "GET_ENABLED" });
+  if (enabled === false) return; // extension turned off - let it send normally
+
+  event.preventDefault();
+  event.stopImmediatePropagation();
+
+  showLoadingIndicator(inputEl);
+  const result = await sendToBackground({ type: "CHECK_BANK", question: questionText });
+  removeById("junkai-loading");
+
+  if (result.error || !result.matchCount) {
+    // No match, or the check itself failed - never block the student
+    // either way, just let the original message through.
+    releaseSend(inputEl, questionText);
+    return;
+  }
+
+  showMatchPopup(
+    inputEl,
+    { answer: result.answer, matchCount: result.matchCount },
+    {
+      onUseAnswer: () => {
+        // Message never goes to the AI platform - show the bank's answer
+        // directly and clear the input.
+        showUsedAnswerNotice(inputEl, result.answer);
+        clearInput(inputEl);
+      },
+      onAskAnyway: () => releaseSend(inputEl, questionText),
+    },
+  );
+}
+
+function releaseSend(inputEl, questionText) {
+  const config = getSiteConfig();
+  const sendBtn = config && document.querySelector(config.sendButtonSelector);
+  if (!sendBtn) return;
+
+  releasingSend = true;
+  sendBtn.click();
+  releasingSend = false;
+
+  watchForResponse(questionText);
+}
+
+// Capture phase, so this runs before the site's own click/keydown handlers
+// - required to be able to preventDefault() the original send.
+document.addEventListener(
+  "click",
+  (event) => {
+    const config = getSiteConfig();
+    if (!config) return;
+    if (!event.target.closest(config.sendButtonSelector)) return;
+    handlePossibleSend(event);
+  },
+  true,
+);
+
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    const config = getSiteConfig();
+    if (!config) return;
+    if (!event.target.closest(config.inputSelector)) return;
+    handlePossibleSend(event);
+  },
+  true,
+);
+
+// ---------- after-send: save-answer opt-in ----------
+
+// document.querySelector() (and a bare :last-of-type in the selector
+// string) both return the first/an arbitrary match, not the
+// chronologically last one, unless every match happens to share a parent -
+// per-message containers usually don't. Explicitly take the last element
+// of the full match list instead.
+function getLatestResponseContainer(selector) {
+  const all = document.querySelectorAll(selector);
+  return all.length > 0 ? all[all.length - 1] : null;
+}
+
+function watchForResponse(questionText) {
+  const config = getSiteConfig();
+  if (!config) return;
+
+  let settleTimer = null;
+  const observer = new MutationObserver(() => {
+    const container = getLatestResponseContainer(config.responseContainerSelector);
+    if (!container) return;
+
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      observer.disconnect();
+      const answerText = (container.textContent || "").trim();
+      if (answerText) {
+        promptToSave(questionText, answerText);
+      }
+    }, RESPONSE_SETTLE_MS);
+  });
+
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  window.setTimeout(() => observer.disconnect(), RESPONSE_WATCH_TIMEOUT_MS);
+}
+
+function promptToSave(questionText, answerText) {
+  const config = getSiteConfig();
+  const inputEl = config && document.querySelector(config.inputSelector);
+  if (!inputEl) return;
+
+  showSavePrompt(inputEl, async () => {
+    const result = await sendToBackground({
+      type: "SAVE_ANSWER",
+      question: questionText,
+      answer: answerText,
+    });
+    if (result?.error) {
+      console.error("[JunkAi] failed to save answer:", result.error);
+    }
+  });
+}

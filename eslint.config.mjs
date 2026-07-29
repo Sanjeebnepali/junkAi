@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The browser extension is a separate deployable with its own runtime
+    // (chrome.* APIs, importScripts, cross-file shared globals) - not
+    // Next.js/React code, so the app's lint rules don't apply to it.
+    "extension/**",
   ]),
 ]);
 

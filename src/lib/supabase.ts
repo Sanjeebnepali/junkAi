@@ -59,3 +59,9 @@ export async function authenticateRequest(
   }
   return verifyAccessToken(token);
 }
+
+/** Client-side helper: the current session's access token, for authenticated fetch() calls. */
+export async function getClientAccessToken(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}

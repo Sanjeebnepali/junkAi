@@ -1,5 +1,7 @@
 import "server-only";
 import { gemini } from "@/lib/gemini";
+import { generateAnswerViaMesh, withTimeout, MESH_TIMEOUT_MS } from "@/lib/mesh";
+import type { AnswerSourceProvider } from "@/lib/types";
 
 // An alias, not a pinned version - Google rotates which model this points
 // to, which avoids the model silently going stale for new accounts the way
@@ -38,6 +40,36 @@ ${question}
 """
 
 Respond with only the answer text, no preamble.`);
+}
+
+export interface FreshAnswerResult {
+  answer: string;
+  sourceProvider: Extract<AnswerSourceProvider, "mesh_api" | "gemini_direct">;
+}
+
+/**
+ * No-match fallback chain: try Mesh API first (10s cap), and if it fails,
+ * times out, or errors for any reason, fall back to direct Gemini so the
+ * student never sees a failure - they just get an answer, and the app
+ * doesn't care which provider generated it. The Mesh failure itself is
+ * only ever logged server-side (see [mesh-fallback] below), never surfaced
+ * to the client, so it can be monitored over time without alarming anyone.
+ */
+export async function generateFreshAnswerWithFallback(
+  question: string,
+): Promise<FreshAnswerResult> {
+  try {
+    const answer = await withTimeout(
+      generateAnswerViaMesh(question),
+      MESH_TIMEOUT_MS,
+      "Mesh API",
+    );
+    return { answer, sourceProvider: "mesh_api" };
+  } catch (error) {
+    console.warn("[mesh-fallback] Mesh API failed, falling back to direct Gemini", error);
+    const answer = await generateFreshAnswer(question);
+    return { answer, sourceProvider: "gemini_direct" };
+  }
 }
 
 export async function synthesizeAnswer(

@@ -1,0 +1,76 @@
+import type { HistoryQuestion } from "@/lib/types";
+import { PlusIcon, SidebarIcon } from "./icons";
+import { HistoryItem } from "./HistoryItem";
+import { ConnectExtensionButton } from "./ConnectExtensionButton";
+
+interface SidebarProps {
+  historyItems: HistoryQuestion[];
+  activeQuestionIds: string[];
+  onSelectHistory: (question: HistoryQuestion) => void;
+  onNewQuestion: () => void;
+  onToggleShareable: (questionId: string, nextIsShareable: boolean) => Promise<void>;
+  userEmail: string | null;
+  onSignOut: () => void;
+  onToggleCollapse: () => void;
+}
+
+export function Sidebar({
+  historyItems,
+  activeQuestionIds,
+  onSelectHistory,
+  onNewQuestion,
+  onToggleShareable,
+  userEmail,
+  onSignOut,
+  onToggleCollapse,
+}: SidebarProps) {
+  const initial = (userEmail ?? "?").charAt(0).toUpperCase();
+
+  return (
+    <>
+      <div className="brand-row">
+        <span className="brand">JunkAi</span>
+        <button
+          className="icon-btn"
+          type="button"
+          aria-label="Toggle sidebar"
+          onClick={onToggleCollapse}
+        >
+          <SidebarIcon />
+        </button>
+      </div>
+
+      <button className="new-question-btn" type="button" onClick={onNewQuestion}>
+        <PlusIcon />
+        New question
+        <span className="kbd">Ctrl K</span>
+      </button>
+
+      <div className="history-label">History</div>
+      <div className="history-wrap">
+        <div className="history-list">
+          {historyItems.map((item) => (
+            <HistoryItem
+              key={item.id}
+              item={item}
+              isActive={activeQuestionIds.includes(item.id)}
+              onSelect={() => onSelectHistory(item)}
+              onToggleShareable={onToggleShareable}
+            />
+          ))}
+        </div>
+        <div className="history-fade" />
+      </div>
+
+      <ConnectExtensionButton />
+
+      <div className="account-row">
+        <span className="avatar">{initial}</span>
+        <span className="account-name">{userEmail ?? "…"}</span>
+        <button className="signout-link" type="button" onClick={onSignOut}>
+          Sign out
+        </button>
+      </div>
+    </>
+  );
+}
