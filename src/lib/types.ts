@@ -16,8 +16,11 @@ export type AnswerStatus = "accepted" | "rejected" | "superseded";
 // which have no AI provider to attribute. extension_capture is an answer
 // captured from ChatGPT/Claude/Gemini's own response via the browser
 // extension, opted in after the fact - JunkAi didn't generate it.
+// huggingface_qwen/gemini_direct/mesh_api are the fresh-generation fallback
+// chain in that priority order (see generateFreshAnswerWithFallback).
 export type AnswerSourceProvider =
   | "internal_synthesis"
+  | "huggingface_qwen"
   | "mesh_api"
   | "gemini_direct"
   | "extension_capture";

@@ -1,6 +1,8 @@
 import "server-only";
 import { gemini } from "@/lib/gemini";
 import { generateAnswerViaMesh, withTimeout, MESH_TIMEOUT_MS } from "@/lib/mesh";
+import { generateAnswerViaHuggingFace, HF_TIMEOUT_MS } from "@/lib/huggingface";
+import { ANSWER_SYSTEM_INSTRUCTION } from "@/lib/answer-prompt";
 import type { AnswerSourceProvider } from "@/lib/types";
 
 // An alias, not a pinned version - Google rotates which model this points
@@ -22,6 +24,7 @@ async function generateText(prompt: string): Promise<string> {
   const response = await gemini.models.generateContent({
     model: ANSWER_MODEL,
     contents: prompt,
+    config: { systemInstruction: ANSWER_SYSTEM_INSTRUCTION },
   });
 
   const text = response.text;
@@ -32,32 +35,49 @@ async function generateText(prompt: string): Promise<string> {
 }
 
 export async function generateFreshAnswer(question: string): Promise<string> {
-  return generateText(`You are a helpful coding tutor for students. Answer the following question clearly and correctly.
-
-Question:
+  return generateText(`Question:
 """
 ${question}
-"""
-
-Respond with only the answer text, no preamble.`);
+"""`);
 }
 
 export interface FreshAnswerResult {
   answer: string;
-  sourceProvider: Extract<AnswerSourceProvider, "mesh_api" | "gemini_direct">;
+  sourceProvider: Extract<
+    AnswerSourceProvider,
+    "huggingface_qwen" | "gemini_direct" | "mesh_api"
+  >;
 }
 
 /**
- * No-match fallback chain: try Mesh API first (10s cap), and if it fails,
- * times out, or errors for any reason, fall back to direct Gemini so the
- * student never sees a failure - they just get an answer, and the app
- * doesn't care which provider generated it. The Mesh failure itself is
- * only ever logged server-side (see [mesh-fallback] below), never surfaced
- * to the client, so it can be monitored over time without alarming anyone.
+ * No-match fallback chain, in priority order: Hugging Face's Qwen2.5-Coder
+ * (fast, code-specialized) -> direct Gemini -> Mesh API as a last resort.
+ * Each provider's failure is only ever logged server-side, never surfaced
+ * individually to the student - they either get an answer from whichever
+ * provider worked, or, if all three are down, one clear error instead of a
+ * raw stack trace or a silently empty response.
  */
 export async function generateFreshAnswerWithFallback(
   question: string,
 ): Promise<FreshAnswerResult> {
+  try {
+    const answer = await withTimeout(
+      generateAnswerViaHuggingFace(question),
+      HF_TIMEOUT_MS,
+      "Hugging Face API",
+    );
+    return { answer, sourceProvider: "huggingface_qwen" };
+  } catch (error) {
+    console.warn("[answer-fallback] Hugging Face failed, falling back to direct Gemini", error);
+  }
+
+  try {
+    const answer = await generateFreshAnswer(question);
+    return { answer, sourceProvider: "gemini_direct" };
+  } catch (error) {
+    console.warn("[answer-fallback] Gemini direct failed, falling back to Mesh API", error);
+  }
+
   try {
     const answer = await withTimeout(
       generateAnswerViaMesh(question),
@@ -66,9 +86,10 @@ export async function generateFreshAnswerWithFallback(
     );
     return { answer, sourceProvider: "mesh_api" };
   } catch (error) {
-    console.warn("[mesh-fallback] Mesh API failed, falling back to direct Gemini", error);
-    const answer = await generateFreshAnswer(question);
-    return { answer, sourceProvider: "gemini_direct" };
+    console.error("[answer-fallback] all providers failed", error);
+    throw new Error(
+      "All answer providers are currently unavailable. Please try again in a moment.",
+    );
   }
 }
 
@@ -85,20 +106,14 @@ export async function synthesizeAnswer(
     })
     .join("\n\n");
 
-  return generateText(`You are synthesizing a single, correct answer to a student's coding question using prior attempts from a shared answer bank.
-
-New question:
+  return generateText(`New question:
 """
 ${question}
 """
 
-Prior attempts from similar past questions (some marked "rejected" by the student who received them - a rejection does not mean the content is useless; it may still contain the missing piece for THIS question, so consider all of them):
+Prior attempts from similar past questions (some marked "rejected" by the student who received them - a rejection does not mean the content is useless; it may still contain the missing piece for THIS question, so consider all of them, including rejected ones, when extracting the working fix):
 
 ${context}
 
-Instructions:
-- Write ONE clean, correct, final answer to the new question above.
-- Freely draw on useful information from ANY prior attempt, including ones marked "rejected" - extract whatever is actually correct or useful from them, don't dismiss them just because of their status.
-- If you notice any names, student IDs, email addresses, or other identifying details in the source material, do not include them in your answer.
-- Respond with only the final answer text, no preamble, no meta-commentary about the sources.`);
+If you notice any names, student IDs, email addresses, or other identifying details in the source material, do not include them in your answer.`);
 }

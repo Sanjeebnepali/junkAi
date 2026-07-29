@@ -6,6 +6,7 @@ import { supabase, getClientAccessToken } from "@/lib/supabase";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { ChatThread } from "@/components/dashboard/ChatThread";
 import { Composer } from "@/components/dashboard/Composer";
+import { TryAsking } from "@/components/dashboard/TryAsking";
 import type { ChatMessage } from "@/components/dashboard/chat-types";
 import type {
   AskResponse,
@@ -224,6 +225,8 @@ export default function DashboardPage() {
             Ask once. Benefit from every attempt before you — good and bad.
           </p>
         </div>
+
+        <TryAsking onSelect={handleEditMessage} />
 
         <ChatThread messages={messages} onEdit={handleEditMessage} />
 
