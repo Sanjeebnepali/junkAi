@@ -219,21 +219,29 @@ async function handlePossibleSend(event) {
   const questionText = extractInputText(inputEl);
   if (!questionText || !inputEl) return;
 
-  const { enabled } = await sendToBackground({ type: "GET_ENABLED" });
-  if (enabled === false) return; // extension turned off - let it send normally
+  // Must preventDefault/stopImmediatePropagation synchronously, before any
+  // await below - once this handler yields, the click/keydown has already
+  // finished dispatching and the site's own send already ran natively,
+  // making preventDefault() a no-op. Every path below that still wants the
+  // message to go out now does so explicitly via releaseSend(), since the
+  // native send is unconditionally blocked here.
+  event.preventDefault();
+  event.stopImmediatePropagation();
 
-  // Off-topic (not one of JunkAi's 5 coding categories, see
-  // category-classifier.js): there's no bank to check, so never intercept
-  // the send - just log the miss for demand-tracking and still watch for
-  // the platform's own response so the usual after-send save prompt shows.
-  if (!classifyQuestion(questionText)) {
-    sendToBackground({ type: "LOG_OFF_TOPIC", question: questionText });
-    watchForResponse(questionText);
+  const { enabled } = await sendToBackground({ type: "GET_ENABLED" });
+  if (enabled === false) {
+    releaseSend(inputEl, questionText); // extension turned off - send normally
     return;
   }
 
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  // Off-topic (not one of JunkAi's 5 coding categories, see
+  // category-classifier.js): there's no bank to check, so never intercept
+  // the send - just log the miss for demand-tracking and let it through.
+  if (!classifyQuestion(questionText)) {
+    sendToBackground({ type: "LOG_OFF_TOPIC", question: questionText });
+    releaseSend(inputEl, questionText);
+    return;
+  }
 
   showLoadingIndicator(inputEl);
   const result = await sendToBackground({ type: "CHECK_BANK", question: questionText });
