@@ -42,6 +42,8 @@ interface DashboardShellProps {
   onSelectHistory: (question: HistoryQuestion) => void;
   onNewQuestion: () => void;
   onToggleShareable: (questionId: string, nextIsShareable: boolean) => Promise<void>;
+  onDeleteQuestion: (questionId: string) => Promise<void>;
+  onClearHistory: () => Promise<void>;
   userEmail: string | null;
   onSignOut: () => void;
   children: ReactNode;
@@ -53,6 +55,8 @@ export function DashboardShell({
   onSelectHistory,
   onNewQuestion,
   onToggleShareable,
+  onDeleteQuestion,
+  onClearHistory,
   userEmail,
   onSignOut,
   children,
@@ -107,6 +111,8 @@ export function DashboardShell({
           onSelectHistory={onSelectHistory}
           onNewQuestion={onNewQuestion}
           onToggleShareable={onToggleShareable}
+          onDeleteQuestion={onDeleteQuestion}
+          onClearHistory={onClearHistory}
           userEmail={userEmail}
           onSignOut={onSignOut}
           onToggleCollapse={() => setManualOpen(!open)}

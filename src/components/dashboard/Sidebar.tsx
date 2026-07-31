@@ -10,6 +10,8 @@ interface SidebarProps {
   onSelectHistory: (question: HistoryQuestion) => void;
   onNewQuestion: () => void;
   onToggleShareable: (questionId: string, nextIsShareable: boolean) => Promise<void>;
+  onDeleteQuestion: (questionId: string) => Promise<void>;
+  onClearHistory: () => Promise<void>;
   userEmail: string | null;
   onSignOut: () => void;
   onToggleCollapse: () => void;
@@ -21,10 +23,23 @@ export function Sidebar({
   onSelectHistory,
   onNewQuestion,
   onToggleShareable,
+  onDeleteQuestion,
+  onClearHistory,
   userEmail,
   onSignOut,
   onToggleCollapse,
 }: SidebarProps) {
+  async function handleClearHistory() {
+    if (
+      !window.confirm(
+        "Clear all history? This removes every question from your history and can't be undone.",
+      )
+    ) {
+      return;
+    }
+    await onClearHistory();
+  }
+
   const initial = (userEmail ?? "?").charAt(0).toUpperCase();
 
   return (
@@ -50,7 +65,14 @@ export function Sidebar({
         <span className="kbd">Ctrl K</span>
       </button>
 
-      <div className="history-label">History</div>
+      <div className="history-label-row">
+        <span className="history-label">History</span>
+        {historyItems.length > 0 && (
+          <button type="button" className="clear-history-btn" onClick={handleClearHistory}>
+            Clear all
+          </button>
+        )}
+      </div>
       <div className="history-wrap">
         <div className="history-list">
           {historyItems.map((item) => (
@@ -60,6 +82,7 @@ export function Sidebar({
               isActive={activeQuestionIds.includes(item.id)}
               onSelect={() => onSelectHistory(item)}
               onToggleShareable={onToggleShareable}
+              onDelete={onDeleteQuestion}
             />
           ))}
         </div>

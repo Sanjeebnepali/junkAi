@@ -141,6 +141,46 @@ function showReauthNotice(anchorEl) {
   window.setTimeout(() => removeById("junkai-reauth-notice"), SAVE_PROMPT_AUTO_DISMISS_MS);
 }
 
+// Shown right after a successful SAVE_ANSWER, replacing the dismissed save
+// prompt at the same anchor. The only moment the extension ever persists a
+// question, so it's also the only moment a bucket control can attach to -
+// re-renders itself in place after a successful move, same live feedback
+// the webapp/mobile BucketControl gives.
+function showBucketNotice(anchorEl, questionId, bucketId, bucketLabel, conversationBuckets) {
+  removeById("junkai-bucket-notice");
+  const el = document.createElement("div");
+  el.id = "junkai-bucket-notice";
+  el.className = "junkai-popup junkai-bucket-notice";
+
+  const label = document.createElement("div");
+  label.className = "junkai-popup-header";
+  label.textContent = `🔗 Linked to: ${bucketLabel}`;
+  el.appendChild(label);
+
+  const actions = document.createElement("div");
+  actions.className = "junkai-popup-actions";
+
+  async function moveTo(targetBucketId) {
+    const result = await sendToBackground({ type: "MOVE_BUCKET", questionId, targetBucketId });
+    if (result?.error) {
+      console.error("[JunkAi] failed to move bucket:", result.error);
+      return;
+    }
+    showBucketNotice(anchorEl, questionId, result.bucketId, result.bucketLabel, result.conversationBuckets ?? []);
+  }
+
+  conversationBuckets
+    .filter((bucket) => bucket.id !== bucketId)
+    .forEach((bucket) => actions.appendChild(createButton(bucket.label, false, () => moveTo(bucket.id))));
+  actions.append(
+    createButton("Not related", false, () => moveTo(null)),
+    createButton("Dismiss", false, () => removeById("junkai-bucket-notice")),
+  );
+
+  el.appendChild(actions);
+  anchorEl.insertAdjacentElement("afterend", el);
+}
+
 function showSavePrompt(anchorEl, onYes) {
   removeById("junkai-save-prompt");
   const el = document.createElement("div");
@@ -181,6 +221,16 @@ async function handlePossibleSend(event) {
 
   const { enabled } = await sendToBackground({ type: "GET_ENABLED" });
   if (enabled === false) return; // extension turned off - let it send normally
+
+  // Off-topic (not one of JunkAi's 5 coding categories, see
+  // category-classifier.js): there's no bank to check, so never intercept
+  // the send - just log the miss for demand-tracking and still watch for
+  // the platform's own response so the usual after-send save prompt shows.
+  if (!classifyQuestion(questionText)) {
+    sendToBackground({ type: "LOG_OFF_TOPIC", question: questionText });
+    watchForResponse(questionText);
+    return;
+  }
 
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -331,6 +381,16 @@ function promptToSave(questionText, answerText) {
     });
     if (result?.error) {
       console.error("[JunkAi] failed to save answer:", result.error);
+      return;
+    }
+    if (result.questionId && result.bucketId && result.bucketLabel) {
+      showBucketNotice(
+        inputEl,
+        result.questionId,
+        result.bucketId,
+        result.bucketLabel,
+        result.conversationBuckets ?? [],
+      );
     }
   });
 }

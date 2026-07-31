@@ -5,21 +5,25 @@
 
 importScripts("config.js"); // defines API_BASE_URL
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  handleMessage(message)
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  handleMessage(message, sender)
     .then(sendResponse)
     .catch((error) => sendResponse({ error: error?.message || "unknown_error" }));
   return true; // keep the message channel open for the async sendResponse above
 });
 
-async function handleMessage(message) {
+async function handleMessage(message, sender) {
   switch (message?.type) {
     case "GET_ENABLED":
       return { enabled: await isExtensionEnabled() };
     case "CHECK_BANK":
       return checkBank(message.question, message.category);
     case "SAVE_ANSWER":
-      return saveCapturedAnswer(message.question, message.answer, message.category);
+      return saveCapturedAnswer(message.question, message.answer, message.category, sender.tab?.id);
+    case "MOVE_BUCKET":
+      return moveBucket(message.questionId, message.targetBucketId, sender.tab?.id);
+    case "LOG_OFF_TOPIC":
+      return logOffTopic(message.question);
     default:
       throw new Error(`unknown message type: ${message?.type}`);
   }
@@ -45,19 +49,44 @@ async function isExtensionEnabled() {
   return stored.extensionEnabled !== false;
 }
 
+// Which chat session each tab is currently in, so a capture-and-save on
+// that tab joins the same conversation (and gets a real sibling-bucket
+// list) as the last one, instead of starting a fresh conversation every
+// time. In-memory only, keyed by tab id - lost if this MV3 service worker
+// gets killed and restarts, in which case the next save just starts a new
+// conversation. Graceful degradation, not a bug: nothing the student sees
+// depends on this surviving a restart.
+const conversationIdByTab = new Map();
+
+// Every bucket seen so far on each tab, so the post-save notice can offer
+// "move to a sibling bucket" the same way the webapp/mobile chat threads
+// do from their own loaded messages - the content script has no such list
+// of its own, since it never renders a persistent history of captures.
+const bucketsByTab = new Map();
+
+function rememberBucket(tabId, bucketId, bucketLabel) {
+  if (tabId === undefined || !bucketId || !bucketLabel) return [];
+  const buckets = bucketsByTab.get(tabId) ?? [];
+  if (!buckets.some((bucket) => bucket.id === bucketId)) {
+    buckets.push({ id: bucketId, label: bucketLabel });
+  }
+  bucketsByTab.set(tabId, buckets);
+  return buckets;
+}
+
 // Bounds how long a student can be stuck on "Checking JunkAi's answer
-// bank..." if the backend hangs. checkOnly never touches the Mesh/HF
-// fallback chain (only ever costs at most an embedding call + a synthesis
-// call), so this is a generous ceiling, not a tight one.
-const CHECK_BANK_TIMEOUT_MS = 9000;
+// bank..." (or a bucket move) if the backend hangs. checkOnly never
+// touches the Mesh/HF fallback chain (only ever costs at most an embedding
+// call + a synthesis call), so this is a generous ceiling, not a tight one.
+const API_CALL_TIMEOUT_MS = 9000;
 
 class TimeoutError extends Error {}
 
-async function fetchAsk(accessToken, payload) {
+async function fetchApi(path, accessToken, payload) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), CHECK_BANK_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), API_CALL_TIMEOUT_MS);
   try {
-    return await fetch(`${API_BASE_URL}/api/ask`, {
+    return await fetch(`${API_BASE_URL}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -68,7 +97,7 @@ async function fetchAsk(accessToken, payload) {
     });
   } catch (error) {
     if (error.name === "AbortError") {
-      throw new TimeoutError(`request to backend timed out after ${CHECK_BANK_TIMEOUT_MS}ms`);
+      throw new TimeoutError(`request to ${path} timed out after ${API_CALL_TIMEOUT_MS}ms`);
     }
     throw error;
   } finally {
@@ -100,7 +129,7 @@ async function refreshAccessToken(refreshToken) {
   }
 }
 
-async function callAsk(payload) {
+async function callApi(path, payload) {
   const { accessToken, refreshToken } = await getStoredTokens();
   if (!accessToken) {
     return { error: "not_connected" };
@@ -108,7 +137,7 @@ async function callAsk(payload) {
 
   let response;
   try {
-    response = await fetchAsk(accessToken, payload);
+    response = await fetchApi(path, accessToken, payload);
   } catch (error) {
     if (error instanceof TimeoutError) {
       console.warn(`[JunkAi] ${error.message}`);
@@ -125,7 +154,7 @@ async function callAsk(payload) {
       return { error: "reauth_required" };
     }
     try {
-      response = await fetchAsk(newAccessToken, payload);
+      response = await fetchApi(path, newAccessToken, payload);
     } catch (error) {
       if (error instanceof TimeoutError) {
         console.warn(`[JunkAi] ${error.message}`);
@@ -144,13 +173,44 @@ async function callAsk(payload) {
 
 // Read-only bank check for the before-send interception - never saves,
 // never generates a fresh answer on a miss (see checkOnly in /api/ask).
+// Not conversation-scoped - it never persists a question, so there's
+// nothing to join a session with.
 function checkBank(question, category) {
-  return callAsk({ question, category, checkOnly: true });
+  return callApi("/api/ask", { question, category, checkOnly: true });
 }
 
 // After-send opt-in save - the student already has a real answer from the
 // AI platform on screen; this just persists it as-is (see capturedAnswer
-// in /api/ask), no JunkAi generation involved.
-function saveCapturedAnswer(question, answer, category) {
-  return callAsk({ question, category, capturedAnswer: answer });
+// in /api/ask), no JunkAi generation involved. Joins this tab's current
+// conversation if it has one, and remembers whatever the response comes
+// back with so the next save on this tab joins the same one.
+async function saveCapturedAnswer(question, answer, category, tabId) {
+  const result = await callApi("/api/ask", {
+    question,
+    category,
+    capturedAnswer: answer,
+    conversationId: conversationIdByTab.get(tabId),
+  });
+  if (result?.conversationId && tabId !== undefined) {
+    conversationIdByTab.set(tabId, result.conversationId);
+  }
+  if (result?.error) return result;
+  return { ...result, conversationBuckets: rememberBucket(tabId, result.bucketId, result.bucketLabel) };
+}
+
+// Manual bucket override from the post-save "🔗 Linked to: …" notice - see
+// content-script.js's showBucketNotice.
+async function moveBucket(questionId, targetBucketId, tabId) {
+  const result = await callApi("/api/bucket", { questionId, targetBucketId });
+  if (result?.error) return result;
+  return { ...result, conversationBuckets: rememberBucket(tabId, result.bucketId, result.bucketLabel) };
+}
+
+// Fire-and-forget demand-tracking for a question content-script.js's
+// classifier didn't recognize as one of JunkAi's coding categories - never
+// surfaced to the student either way (see the off-topic branch in
+// handlePossibleSend), so a failure here (e.g. not connected yet) is just
+// silently dropped, same as any other miss.
+function logOffTopic(question) {
+  return callApi("/api/off-topic", { question });
 }

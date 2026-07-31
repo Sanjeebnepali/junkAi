@@ -65,6 +65,14 @@ export interface AskRequestBody {
    * Mutually exclusive with checkOnly.
    */
   capturedAnswer?: string;
+  /**
+   * Which chat session this question belongs to - omitted for the first
+   * question of a session, in which case the server creates one and
+   * returns its id. Sent on every subsequent ask in the same session so
+   * bucket auto-assignment can compare against this conversation's other
+   * buckets. Ignored on a checkOnly request, which never persists anything.
+   */
+  conversationId?: string;
 }
 
 export interface AskResponse {
@@ -74,6 +82,11 @@ export interface AskResponse {
   isSynthesized: boolean;
   matchCount: number;
   sourceProvider: AnswerSourceProvider;
+  /** The session this question was saved under - see conversationId above. */
+  conversationId: string;
+  /** The topic cluster this question was auto-assigned to within conversationId. */
+  bucketId: string;
+  bucketLabel: string;
 }
 
 /** Response shape for a checkOnly request - nothing is saved, so there's no questionId/answerId. */
@@ -131,10 +144,27 @@ export interface HistoryQuestion {
   createdAt: string;
   isShareable: boolean;
   answers: HistoryAnswer[];
+  /** Null for questions asked before bucket grouping existed - never backfilled. */
+  conversationId: string | null;
+  bucketId: string | null;
+  bucketLabel: string | null;
 }
 
 export interface QuestionsResponse {
   questions: HistoryQuestion[];
+}
+
+/** Body for /api/bucket - moves a question into targetBucketId, or unlinks it into a new standalone bucket when null. */
+export interface BucketRequestBody {
+  questionId: string;
+  targetBucketId: string | null;
+}
+
+export interface BucketResponse {
+  success: boolean;
+  questionId: string;
+  bucketId: string;
+  bucketLabel: string;
 }
 
 export interface UpdateQuestionRequestBody {
@@ -147,6 +177,16 @@ export interface UpdateQuestionResponse {
   isShareable: boolean;
 }
 
+export interface DeleteQuestionResponse {
+  success: boolean;
+  questionId: string;
+}
+
+export interface DeleteAllQuestionsResponse {
+  success: boolean;
+  deletedCount: number;
+}
+
 /** Used by the browser extension to silently refresh its stored session without asking the student to reconnect. */
 export interface RefreshTokenRequestBody {
   refreshToken: string;
@@ -155,4 +195,18 @@ export interface RefreshTokenRequestBody {
 export interface RefreshTokenResponse {
   accessToken: string;
   refreshToken: string;
+}
+
+/**
+ * Used by the browser extension to log a question its category classifier
+ * didn't recognize as one of JunkAi's coding categories (see
+ * extension/category-classifier.js) - passive demand-tracking only, never
+ * matched/synthesized/answered.
+ */
+export interface LogOffTopicRequestBody {
+  question: string;
+}
+
+export interface LogOffTopicResponse {
+  success: boolean;
 }

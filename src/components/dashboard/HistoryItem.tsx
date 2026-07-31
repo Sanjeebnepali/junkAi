@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import type { HistoryQuestion } from "@/lib/types";
-import { CheckIcon, EyeIcon, EyeOffIcon } from "./icons";
+import { CheckIcon, EyeIcon, EyeOffIcon, TrashIcon } from "./icons";
 
 interface HistoryItemProps {
   item: HistoryQuestion;
   isActive: boolean;
   onSelect: () => void;
   onToggleShareable: (questionId: string, nextIsShareable: boolean) => Promise<void>;
+  onDelete: (questionId: string) => Promise<void>;
 }
 
 type ToggleState = "idle" | "pending" | "success" | "error";
@@ -26,8 +27,10 @@ export function HistoryItem({
   isActive,
   onSelect,
   onToggleShareable,
+  onDelete,
 }: HistoryItemProps) {
   const [toggleState, setToggleState] = useState<ToggleState>("idle");
+  const [deleting, setDeleting] = useState(false);
 
   async function handleToggle() {
     setToggleState("pending");
@@ -38,6 +41,18 @@ export function HistoryItem({
     } catch {
       setToggleState("error");
       window.setTimeout(() => setToggleState("idle"), FLASH_DURATION_MS);
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm("Delete this question? This removes it from your history and can't be undone.")) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await onDelete(item.id);
+    } catch {
+      setDeleting(false);
     }
   }
 
@@ -71,6 +86,16 @@ export function HistoryItem({
         ) : (
           <EyeOffIcon size={12} />
         )}
+      </button>
+      <button
+        type="button"
+        className="history-item-delete"
+        aria-label="Delete this question"
+        title="Delete this question"
+        disabled={deleting}
+        onClick={handleDelete}
+      >
+        <TrashIcon size={12} />
       </button>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   type PastMatch,
 } from "@/lib/answer-generation";
 import { detectAndLinkRepeatQuestion } from "@/lib/repeat-detection";
+import { assignQuestionToBucket } from "@/lib/bucket-assignment";
 import type {
   AnswerSourceProvider,
   AskCheckResponse,
@@ -216,9 +217,38 @@ export async function POST(request: Request) {
       }
     }
 
-    // Step 5 - Save & respond. User-scoped client for both writes, so RLS
-    // keeps enforcing that this question/answer really belongs to this user.
+    // Step 5 - Save & respond. User-scoped client for every write here, so
+    // RLS keeps enforcing that everything really belongs to this user.
     const client = createUserScopedClient(token);
+
+    // Conversation: reuse the caller's id if it's genuinely theirs (RLS
+    // returns nothing for someone else's id, which is treated the same as
+    // no id given - not an error), otherwise this is the first question of
+    // a new session, so start one.
+    let conversationId = body.conversationId ?? null;
+    if (conversationId) {
+      const { data: existingConversation } = await client
+        .from("conversations")
+        .select("id")
+        .eq("id", conversationId)
+        .maybeSingle();
+      if (!existingConversation) {
+        conversationId = null;
+      }
+    }
+    if (!conversationId) {
+      const { data: newConversation, error: conversationInsertError } = await client
+        .from("conversations")
+        .insert({ user_id: user.id })
+        .select("id")
+        .single();
+
+      if (conversationInsertError || !newConversation) {
+        console.error("conversation insert failed", conversationInsertError);
+        return NextResponse.json({ error: "save_failed" }, { status: 500 });
+      }
+      conversationId = newConversation.id;
+    }
 
     const { data: savedQuestion, error: questionInsertError } = await client
       .from("questions")
@@ -227,6 +257,7 @@ export async function POST(request: Request) {
         text: question,
         embedding: vector,
         category,
+        conversation_id: conversationId,
       })
       .select("id")
       .single();
@@ -252,6 +283,17 @@ export async function POST(request: Request) {
       console.error("answer insert failed", answerInsertError);
       return NextResponse.json({ error: "save_failed" }, { status: 500 });
     }
+
+    // Topic-bucket assignment: immediately user-visible ("🔗 Linked to: …"
+    // in the chat UI), so this is awaited inline rather than deferred via
+    // after() the way the signals below are - unlike those, this isn't a
+    // side channel, it's part of what the response actually reports.
+    const { bucketId, bucketLabel } = await assignQuestionToBucket({
+      client,
+      conversationId,
+      questionId: savedQuestion.id,
+      queryEmbedding: vector,
+    });
 
     // Implicit feedback: check whether this user just re-asked something
     // near-identical to a question of theirs from the last 15 minutes -
@@ -312,6 +354,9 @@ export async function POST(request: Request) {
       isSynthesized,
       matchCount,
       sourceProvider,
+      conversationId,
+      bucketId,
+      bucketLabel,
     };
 
     return NextResponse.json(response);

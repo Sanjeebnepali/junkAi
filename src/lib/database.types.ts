@@ -119,9 +119,98 @@ export type Database = {
           },
         ]
       }
+      buckets: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          id: string
+          label: string
+          representative_question_id: string | null
+          user_id: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          id?: string
+          label: string
+          representative_question_id?: string | null
+          user_id: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          label?: string
+          representative_question_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "buckets_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "buckets_representative_question_id_fkey"
+            columns: ["representative_question_id"]
+            isOneToOne: false
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conversations: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      off_topic_questions: {
+        Row: {
+          created_at: string
+          detected_category: string | null
+          id: string
+          question_text: string
+          user_id: string | null
+          was_answered: boolean
+        }
+        Insert: {
+          created_at?: string
+          detected_category?: string | null
+          id?: string
+          question_text: string
+          user_id?: string | null
+          was_answered?: boolean
+        }
+        Update: {
+          created_at?: string
+          detected_category?: string | null
+          id?: string
+          question_text?: string
+          user_id?: string | null
+          was_answered?: boolean
+        }
+        Relationships: []
+      }
       questions: {
         Row: {
+          bucket_id: string | null
           category: string | null
+          conversation_id: string | null
           created_at: string
           deleted_at: string | null
           embedding: string | null
@@ -131,7 +220,9 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          bucket_id?: string | null
           category?: string | null
+          conversation_id?: string | null
           created_at?: string
           deleted_at?: string | null
           embedding?: string | null
@@ -141,7 +232,9 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          bucket_id?: string | null
           category?: string | null
+          conversation_id?: string | null
           created_at?: string
           deleted_at?: string | null
           embedding?: string | null
@@ -150,7 +243,22 @@ export type Database = {
           text?: string
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "questions_bucket_id_fkey"
+            columns: ["bucket_id"]
+            isOneToOne: false
+            referencedRelation: "buckets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "questions_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -213,6 +321,14 @@ export type Database = {
         Args: { new_answer_id: string; old_answer_id: string }
         Returns: undefined
       }
+      bucket_label_from_text: { Args: { source_text: string }; Returns: string }
+      find_matching_bucket: {
+        Args: { query_embedding: string; target_conversation_id: string }
+        Returns: {
+          id: string
+          similarity: number
+        }[]
+      }
       match_own_recent_questions: {
         Args: {
           filter_category?: string
@@ -237,6 +353,13 @@ export type Database = {
           id: string
           similarity: number
           text: string
+        }[]
+      }
+      move_question_to_bucket: {
+        Args: { target_bucket_id?: string; target_question_id: string }
+        Returns: {
+          bucket_id: string
+          bucket_label: string
         }[]
       }
       record_answer_matches: {

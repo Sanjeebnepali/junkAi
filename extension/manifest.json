@@ -39,7 +39,7 @@
         "https://www.meta.ai/*",
         "https://www.kimi.com/*"
       ],
-      "js": ["config.js", "site-configs.js", "content-script.js"],
+      "js": ["config.js", "site-configs.js", "category-classifier.js", "content-script.js"],
       "css": ["styles.css"],
       "run_at": "document_idle"
     }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FeedbackButtons } from "@/components/FeedbackButtons";
+import { BucketControl, type BucketOption } from "./BucketControl";
 import { CheckIcon, CopyIcon, EditIcon } from "./icons";
 import type { ChatMessage } from "./chat-types";
 import type { AnswerSourceProvider } from "@/lib/types";
@@ -50,9 +51,17 @@ function copyViaExecCommand(text: string): Promise<void> {
 interface ChatThreadProps {
   messages: ChatMessage[];
   onEdit: (text: string) => void;
+  /** Every bucket seen so far in this conversation - passed through to each turn's BucketControl. */
+  conversationBuckets: BucketOption[];
+  onBucketChange: (questionId: string, targetBucketId: string | null) => Promise<void>;
 }
 
-export function ChatThread({ messages, onEdit }: ChatThreadProps) {
+export function ChatThread({
+  messages,
+  onEdit,
+  conversationBuckets,
+  onBucketChange,
+}: ChatThreadProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -73,6 +82,8 @@ export function ChatThread({ messages, onEdit }: ChatThreadProps) {
           message={message}
           isLastUser={index === lastUserIndex}
           onEdit={onEdit}
+          conversationBuckets={conversationBuckets}
+          onBucketChange={onBucketChange}
         />
       ))}
     </div>
@@ -83,10 +94,21 @@ interface ChatBubbleProps {
   message: ChatMessage;
   isLastUser: boolean;
   onEdit: (text: string) => void;
+  conversationBuckets: BucketOption[];
+  onBucketChange: (questionId: string, targetBucketId: string | null) => Promise<void>;
 }
 
-function ChatBubble({ message, isLastUser, onEdit }: ChatBubbleProps) {
+function ChatBubble({
+  message,
+  isLastUser,
+  onEdit,
+  conversationBuckets,
+  onBucketChange,
+}: ChatBubbleProps) {
   const [copied, setCopied] = useState(false);
+  // Local consts, not repeated message.* property access - narrows fully
+  // inside the onChange closure below, which a property access wouldn't.
+  const { questionId, bucketId, bucketLabel } = message;
 
   function handleCopy() {
     copyToClipboard(message.text)
@@ -137,13 +159,23 @@ function ChatBubble({ message, isLastUser, onEdit }: ChatBubbleProps) {
         )}
 
         {message.role === "assistant" &&
-          message.questionId &&
+          questionId &&
           message.answerId &&
           !message.pending && (
-            <FeedbackButtons
-              questionId={message.questionId}
-              answerId={message.answerId}
-            />
+            <div className="flex flex-col gap-2">
+              <FeedbackButtons
+                questionId={questionId}
+                answerId={message.answerId}
+              />
+              {bucketId && bucketLabel && (
+                <BucketControl
+                  bucketId={bucketId}
+                  bucketLabel={bucketLabel}
+                  conversationBuckets={conversationBuckets}
+                  onChange={(targetBucketId) => onBucketChange(questionId, targetBucketId)}
+                />
+              )}
+            </div>
           )}
       </div>
     </div>

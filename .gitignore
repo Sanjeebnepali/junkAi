@@ -33,9 +33,15 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.local.example
+# mobile/.env holds only EXPO_PUBLIC_* values - same public Supabase URL/anon
+# key already inlined into the web app's client bundle, not a secret.
+!mobile/.env
 
 # vercel
 .vercel
+
+# packaged extension build - a distribution artifact, not source
+/*.zip
 
 # claude code local overrides
 .claude/settings.local.json
@@ -43,3 +49,4 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+.claude/worktrees/
