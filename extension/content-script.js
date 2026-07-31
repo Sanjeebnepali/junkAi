@@ -181,26 +181,17 @@ function showBucketNotice(anchorEl, questionId, bucketId, bucketLabel, conversat
   anchorEl.insertAdjacentElement("afterend", el);
 }
 
-function showSavePrompt(anchorEl, onYes) {
-  removeById("junkai-save-prompt");
+// Shown after a successful auto-save when there's no bucket info to
+// report instead (showBucketNotice covers that case) - just enough
+// feedback that something happened, nothing to interact with.
+function showSavedNotice(anchorEl) {
+  removeById("junkai-saved-notice");
   const el = document.createElement("div");
-  el.id = "junkai-save-prompt";
-  el.className = "junkai-popup junkai-save-prompt";
-
-  const label = document.createElement("span");
-  label.textContent = "Save this to help other students?";
-  el.append(
-    label,
-    createButton("Yes", true, () => {
-      removeById("junkai-save-prompt");
-      onYes();
-    }),
-    createButton("No", false, () => removeById("junkai-save-prompt")),
-  );
+  el.id = "junkai-saved-notice";
+  el.className = "junkai-popup";
+  el.textContent = "✓ Saved to JunkAi's answer bank";
   anchorEl.insertAdjacentElement("afterend", el);
-
-  // Ignored/dismissed = do nothing, per spec - just clean up on a timer.
-  window.setTimeout(() => removeById("junkai-save-prompt"), SAVE_PROMPT_AUTO_DISMISS_MS);
+  window.setTimeout(() => removeById("junkai-saved-notice"), SAVE_PROMPT_AUTO_DISMISS_MS);
 }
 
 // ---------- before-send interception ----------
@@ -341,7 +332,7 @@ document.addEventListener(
   true,
 );
 
-// ---------- after-send: save-answer opt-in ----------
+// ---------- after-send: auto-save ----------
 
 // document.querySelector() (and a bare :last-of-type in the selector
 // string) both return the first/an arbitrary match, not the
@@ -367,7 +358,7 @@ function watchForResponse(questionText) {
       observer.disconnect();
       const answerText = (container.textContent || "").trim();
       if (answerText) {
-        promptToSave(questionText, answerText);
+        saveAnswer(questionText, answerText);
       }
     }, RESPONSE_SETTLE_MS);
   });
@@ -376,29 +367,34 @@ function watchForResponse(questionText) {
   window.setTimeout(() => observer.disconnect(), RESPONSE_WATCH_TIMEOUT_MS);
 }
 
-function promptToSave(questionText, answerText) {
+// Auto-saves every captured answer - there's no per-answer opt-in prompt,
+// so a real study session never has to wait on one. The "delete" power
+// students actually get lives on the webapp's History view (the existing
+// is_shareable toggle), which already covers extension-captured rows
+// since they land in the same questions/answers tables.
+async function saveAnswer(questionText, answerText) {
   const config = getSiteConfig();
   const inputEl = config && document.querySelector(config.inputSelector);
   if (!inputEl) return;
 
-  showSavePrompt(inputEl, async () => {
-    const result = await sendToBackground({
-      type: "SAVE_ANSWER",
-      question: questionText,
-      answer: answerText,
-    });
-    if (result?.error) {
-      console.error("[JunkAi] failed to save answer:", result.error);
-      return;
-    }
-    if (result.questionId && result.bucketId && result.bucketLabel) {
-      showBucketNotice(
-        inputEl,
-        result.questionId,
-        result.bucketId,
-        result.bucketLabel,
-        result.conversationBuckets ?? [],
-      );
-    }
+  const result = await sendToBackground({
+    type: "SAVE_ANSWER",
+    question: questionText,
+    answer: answerText,
   });
+  if (result?.error) {
+    console.error("[JunkAi] failed to save answer:", result.error);
+    return;
+  }
+  if (result.questionId && result.bucketId && result.bucketLabel) {
+    showBucketNotice(
+      inputEl,
+      result.questionId,
+      result.bucketId,
+      result.bucketLabel,
+      result.conversationBuckets ?? [],
+    );
+  } else {
+    showSavedNotice(inputEl);
+  }
 }

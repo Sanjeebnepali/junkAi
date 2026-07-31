@@ -55,12 +55,6 @@
   margin-top: 8px;
 }
 
-.junkai-save-prompt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .junkai-btn {
   all: unset;
   box-sizing: border-box;

@@ -52,27 +52,52 @@ async function isExtensionEnabled() {
 // Which chat session each tab is currently in, so a capture-and-save on
 // that tab joins the same conversation (and gets a real sibling-bucket
 // list) as the last one, instead of starting a fresh conversation every
-// time. In-memory only, keyed by tab id - lost if this MV3 service worker
-// gets killed and restarts, in which case the next save just starts a new
-// conversation. Graceful degradation, not a bug: nothing the student sees
-// depends on this surviving a restart.
-const conversationIdByTab = new Map();
+// time. Backed by chrome.storage.session rather than a plain in-memory
+// Map, because Chrome kills an idle MV3 service worker after ~30s and a
+// plain Map would lose every tab's mapping on that restart - which
+// happens routinely between two real messages in the same tab, not just
+// on rare full-browser-restarts. Session storage survives that; it still
+// clears when the browser itself closes, which is fine since nothing
+// depends on continuity past that point.
+async function getConversationId(tabId) {
+  if (tabId === undefined) return undefined;
+  const stored = await chrome.storage.session.get(`conversationId:${tabId}`);
+  return stored[`conversationId:${tabId}`];
+}
+
+async function setConversationId(tabId, conversationId) {
+  if (tabId === undefined) return;
+  await chrome.storage.session.set({ [`conversationId:${tabId}`]: conversationId });
+}
 
 // Every bucket seen so far on each tab, so the post-save notice can offer
 // "move to a sibling bucket" the same way the webapp/mobile chat threads
 // do from their own loaded messages - the content script has no such list
 // of its own, since it never renders a persistent history of captures.
-const bucketsByTab = new Map();
+// Same chrome.storage.session backing as get/setConversationId, for the
+// same reason.
+async function getBuckets(tabId) {
+  if (tabId === undefined) return [];
+  const stored = await chrome.storage.session.get(`buckets:${tabId}`);
+  return stored[`buckets:${tabId}`] ?? [];
+}
 
-function rememberBucket(tabId, bucketId, bucketLabel) {
+async function rememberBucket(tabId, bucketId, bucketLabel) {
   if (tabId === undefined || !bucketId || !bucketLabel) return [];
-  const buckets = bucketsByTab.get(tabId) ?? [];
+  const buckets = await getBuckets(tabId);
   if (!buckets.some((bucket) => bucket.id === bucketId)) {
     buckets.push({ id: bucketId, label: bucketLabel });
   }
-  bucketsByTab.set(tabId, buckets);
+  await chrome.storage.session.set({ [`buckets:${tabId}`]: buckets });
   return buckets;
 }
+
+// Both maps above are keyed by tab id with no natural end on their own -
+// clear a tab's entries once it's actually closed instead of letting them
+// accumulate in session storage for the rest of the browser session.
+chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove([`conversationId:${tabId}`, `buckets:${tabId}`]);
+});
 
 // Bounds how long a student can be stuck on "Checking JunkAi's answer
 // bank..." (or a bucket move) if the backend hangs. checkOnly never
@@ -189,13 +214,13 @@ async function saveCapturedAnswer(question, answer, category, tabId) {
     question,
     category,
     capturedAnswer: answer,
-    conversationId: conversationIdByTab.get(tabId),
+    conversationId: await getConversationId(tabId),
   });
   if (result?.conversationId && tabId !== undefined) {
-    conversationIdByTab.set(tabId, result.conversationId);
+    await setConversationId(tabId, result.conversationId);
   }
   if (result?.error) return result;
-  return { ...result, conversationBuckets: rememberBucket(tabId, result.bucketId, result.bucketLabel) };
+  return { ...result, conversationBuckets: await rememberBucket(tabId, result.bucketId, result.bucketLabel) };
 }
 
 // Manual bucket override from the post-save "🔗 Linked to: …" notice - see
@@ -203,7 +228,7 @@ async function saveCapturedAnswer(question, answer, category, tabId) {
 async function moveBucket(questionId, targetBucketId, tabId) {
   const result = await callApi("/api/bucket", { questionId, targetBucketId });
   if (result?.error) return result;
-  return { ...result, conversationBuckets: rememberBucket(tabId, result.bucketId, result.bucketLabel) };
+  return { ...result, conversationBuckets: await rememberBucket(tabId, result.bucketId, result.bucketLabel) };
 }
 
 // Fire-and-forget demand-tracking for a question content-script.js's
