@@ -26,6 +26,37 @@ function formatSourceProviderLabel(
   return 'Freshly generated';
 }
 
+/** Collapsed by default, same reasoning as the web dashboard's version - proof is available on tap, not forced into every answer bubble. */
+function BankEvidenceBadge({ evidence }: { evidence: ChatMessage['bankEvidence'] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!evidence) return null;
+  const { totalPriorAttempts, workedCount, workedSnippet, notWorkedSnippets } = evidence;
+
+  return (
+    <View style={styles.evidence}>
+      <Pressable onPress={() => setExpanded((prev) => !prev)}>
+        <ThemedText type="small" themeColor="textSecondary">
+          {expanded ? '▾' : '▸'} {totalPriorAttempts} other{totalPriorAttempts === 1 ? '' : 's'} hit this before
+          {workedCount > 0 ? ` · ${workedCount} got it working` : ''}
+        </ThemedText>
+      </Pressable>
+
+      {expanded && (
+        <View style={styles.evidenceDetail}>
+          {workedSnippet && (
+            <ThemedText type="small">✅ Worked ({workedCount}): {workedSnippet}</ThemedText>
+          )}
+          {notWorkedSnippets.map((snippet, index) => (
+            <ThemedText key={index} type="small" themeColor="textSecondary">
+              ❌ Didn&apos;t work: {snippet}
+            </ThemedText>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 interface ChatThreadProps {
   messages: ChatMessage[];
   onEdit: (text: string) => void;
@@ -71,6 +102,7 @@ export function ChatThread({
       style={styles.thread}
       contentContainerStyle={styles.threadContent}
       overScrollMode="always"
+      showsVerticalScrollIndicator={false}
       bounces>
       {messages.map((message, index) => (
         <ChatBubble
@@ -118,7 +150,7 @@ function ChatBubble({
     <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
       {!isUser && (
         <ThemedText type="small" themeColor="textSecondary" style={styles.sender}>
-          JUNKAI
+          KWELLIX
         </ThemedText>
       )}
       <View
@@ -137,6 +169,10 @@ function ChatBubble({
         <ThemedText type="small" themeColor="textSecondary">
           {formatSourceProviderLabel(message.sourceProvider, message.matchCount)}
         </ThemedText>
+      )}
+
+      {!isUser && !message.pending && message.bankEvidence && (
+        <BankEvidenceBadge evidence={message.bankEvidence} />
       )}
 
       {isUser && (
@@ -182,4 +218,6 @@ const styles = StyleSheet.create({
   sender: { letterSpacing: 1, fontSize: 10 },
   bubble: { borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   actions: { flexDirection: 'row', gap: Spacing.two },
+  evidence: { gap: Spacing.one },
+  evidenceDetail: { gap: Spacing.one, paddingTop: Spacing.one },
 });

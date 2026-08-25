@@ -82,7 +82,7 @@ export function HistoryPanel({
         ]}>
         <SafeAreaView edges={['top', 'bottom', 'left']} style={styles.panelInner}>
           <View style={styles.header}>
-            <ThemedText type="header">JunkAi</ThemedText>
+            <ThemedText type="header">Kwellix</ThemedText>
             <Pressable onPress={onClose} hitSlop={8}>
               <ThemedText themeColor="textSecondary">Close</ThemedText>
             </Pressable>
@@ -116,7 +116,11 @@ export function HistoryPanel({
               </Pressable>
             )}
           </View>
-          <ScrollView style={styles.list} overScrollMode="always" bounces>
+          <ScrollView
+            style={styles.list}
+            overScrollMode="always"
+            showsVerticalScrollIndicator={false}
+            bounces>
             {historyItems.map((item) => (
               <HistoryRow
                 key={item.id}

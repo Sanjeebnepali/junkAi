@@ -5,7 +5,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
-const STORAGE_KEY = 'junkai:theme-preference';
+const STORAGE_KEY = 'kwellix:theme-preference';
 
 interface ThemeSettingsValue {
   preference: ThemePreference;

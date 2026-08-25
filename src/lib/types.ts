@@ -15,11 +15,13 @@ export type AnswerStatus = "accepted" | "rejected" | "superseded";
 // Which path generated an answer - null for student-authored corrections,
 // which have no AI provider to attribute. extension_capture is an answer
 // captured from ChatGPT/Claude/Gemini's own response via the browser
-// extension, opted in after the fact - JunkAi didn't generate it.
-// huggingface_qwen/gemini_direct/mesh_api are the fresh-generation fallback
-// chain in that priority order (see generateFreshAnswerWithFallback).
+// extension, opted in after the fact - Kwellix didn't generate it.
+// groq_gpt_oss/huggingface_qwen/gemini_direct/mesh_api are the shared
+// fallback chain in that priority order (see generateWithFallbackChain),
+// used for both fresh generation and bank synthesis.
 export type AnswerSourceProvider =
   | "internal_synthesis"
+  | "groq_gpt_oss"
   | "huggingface_qwen"
   | "mesh_api"
   | "gemini_direct"
@@ -75,6 +77,27 @@ export interface AskRequestBody {
   conversationId?: string;
 }
 
+/**
+ * Short, derived-from-data summary of the bank matches behind a synthesized
+ * answer - not a fresh AI call, just a read of the confidence scores/status
+ * already sitting on the source answers. v1 intentionally skips generating
+ * natural-language "why it didn't work" prose per answer (that would cost an
+ * extra model call); it truncates the source text itself instead. Good
+ * enough for "does this look worth trusting" at a glance, not a full report.
+ * Only attached when there are >=2 prior answers - a single data point isn't
+ * evidence of anything and would just be noise on the badge.
+ */
+export interface BankEvidence {
+  /** Total distinct past answers that fed this synthesis, worked + unworked + unproven. */
+  totalPriorAttempts: number;
+  workedCount: number;
+  notWorkedCount: number;
+  /** Truncated snippet of the top-confidence answer, if any cleared the "worked" bar. */
+  workedSnippet: string | null;
+  /** Truncated snippets of up to 2 low-confidence answers, for "others tried this and it didn't help". */
+  notWorkedSnippets: string[];
+}
+
 export interface AskResponse {
   questionId: string;
   answerId: string;
@@ -87,6 +110,8 @@ export interface AskResponse {
   /** The topic cluster this question was auto-assigned to within conversationId. */
   bucketId: string;
   bucketLabel: string;
+  /** Present only when isSynthesized and there were enough prior answers to be worth showing. */
+  bankEvidence?: BankEvidence;
 }
 
 /** Response shape for a checkOnly request - nothing is saved, so there's no questionId/answerId. */
@@ -199,7 +224,7 @@ export interface RefreshTokenResponse {
 
 /**
  * Used by the browser extension to log a question its category classifier
- * didn't recognize as one of JunkAi's coding categories (see
+ * didn't recognize as one of Kwellix's coding categories (see
  * extension/category-classifier.js) - passive demand-tracking only, never
  * matched/synthesized/answered.
  */

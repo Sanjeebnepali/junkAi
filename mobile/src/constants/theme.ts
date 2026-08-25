@@ -1,9 +1,9 @@
 /**
- * JunkAi's palette, mirrored from the web app's globals.css
+ * Kwellix's palette, mirrored from the web app's globals.css
  * (--color-paper/--color-ink/etc). Keeps the template's original key names
  * (text/background/backgroundElement/textSecondary) since ThemedView/
  * ThemedText already consume exactly those, and adds paper/ink/border as
- * more explicit aliases for JunkAi-specific components.
+ * more explicit aliases for Kwellix-specific components.
  */
 
 import '@/global.css';

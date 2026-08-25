@@ -1,0 +1,26 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-08-04T15:00:00Z",
+  "sites": {
+    "chatgpt.com": {
+      "inputSelector": "#prompt-textarea",
+      "sendButtonSelector": "[data-testid='send-button']",
+      "responseContainerSelector": "[data-message-author-role='assistant']"
+    },
+    "claude.ai": {
+      "inputSelector": "[data-testid='chat-input']",
+      "sendButtonSelector": "button[aria-label='Send message']",
+      "responseContainerSelector": ".font-claude-response"
+    },
+    "gemini.google.com": {
+      "inputSelector": "rich-textarea .ql-editor",
+      "sendButtonSelector": "button[aria-label='Send message']",
+      "responseContainerSelector": "message-content"
+    },
+    "chat.deepseek.com": {
+      "inputSelector": "textarea[placeholder='Message DeepSeek']",
+      "sendButtonSelector": ".ds-button--primary",
+      "responseContainerSelector": ".ds-assistant-message-main-content"
+    }
+  }
+}

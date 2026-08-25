@@ -19,6 +19,15 @@ export interface AskRequestBody {
   conversationId?: string;
 }
 
+/** "N others hit this, M worked" evidence, derived from confidence scores on the source answers - no extra model call. Present only when isSynthesized and there were >=2 prior answers. */
+export interface BankEvidence {
+  totalPriorAttempts: number;
+  workedCount: number;
+  notWorkedCount: number;
+  workedSnippet: string | null;
+  notWorkedSnippets: string[];
+}
+
 export interface AskResponse {
   questionId: string;
   answerId: string;
@@ -29,6 +38,7 @@ export interface AskResponse {
   conversationId: string;
   bucketId: string;
   bucketLabel: string;
+  bankEvidence?: BankEvidence;
 }
 
 export type FeedbackAction = 'upvote' | 'downvote' | 'correction';

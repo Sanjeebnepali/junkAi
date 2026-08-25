@@ -39,6 +39,7 @@ function getIsMobileServerSnapshot(): boolean {
 interface DashboardShellProps {
   historyItems: HistoryQuestion[];
   activeQuestionIds: string[];
+  isHistoryLoading?: boolean;
   onSelectHistory: (question: HistoryQuestion) => void;
   onNewQuestion: () => void;
   onToggleShareable: (questionId: string, nextIsShareable: boolean) => Promise<void>;
@@ -52,6 +53,7 @@ interface DashboardShellProps {
 export function DashboardShell({
   historyItems,
   activeQuestionIds,
+  isHistoryLoading,
   onSelectHistory,
   onNewQuestion,
   onToggleShareable,
@@ -108,6 +110,7 @@ export function DashboardShell({
         <Sidebar
           historyItems={historyItems}
           activeQuestionIds={activeQuestionIds}
+          isLoading={isHistoryLoading}
           onSelectHistory={onSelectHistory}
           onNewQuestion={onNewQuestion}
           onToggleShareable={onToggleShareable}

@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 export type FontScaleOption = 'small' | 'default' | 'large' | 'xlarge';
 
-const STORAGE_KEY = 'junkai:font-scale';
+const STORAGE_KEY = 'kwellix:font-scale';
 
 export const FONT_SCALE_MAP: Record<FontScaleOption, number> = {
   small: 0.9,

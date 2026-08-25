@@ -10,7 +10,7 @@ async function refreshStatus() {
 
   const connected = Boolean(stored.authToken);
   connectionStatus.textContent = connected ? "Connected" : "Not connected";
-  connectionStatus.classList.toggle("junkai-status-connected", connected);
+  connectionStatus.classList.toggle("kwellix-status-connected", connected);
   disconnectBtn.hidden = !connected;
 }
 

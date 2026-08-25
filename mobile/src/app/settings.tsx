@@ -436,10 +436,10 @@ export default function SettingsScreen() {
               icon="chatbox-ellipses-outline"
               label="Send feedback"
               chevron={false}
-              onPress={() => Linking.openURL('mailto:?subject=JunkAi%20feedback')}
+              onPress={() => Linking.openURL('mailto:?subject=Kwellix%20feedback')}
             />
             <Divider />
-            <Row icon="information-circle-outline" label="About JunkAi" onPress={() => router.push('/settings/about')} />
+            <Row icon="information-circle-outline" label="About Kwellix" onPress={() => router.push('/settings/about')} />
           </Card>
 
           {/* ---------- Account ---------- */}

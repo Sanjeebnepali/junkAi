@@ -3,7 +3,7 @@
 // way to read a value from outside React (here: localStorage) without a
 // server/client hydration mismatch or a setState-in-effect anti-pattern.
 
-const STORAGE_KEY = "junkai-sidebar-width";
+const STORAGE_KEY = "kwellix-sidebar-width";
 
 export const SIDEBAR_MIN = 200;
 export const SIDEBAR_MAX = 420;

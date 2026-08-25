@@ -3,7 +3,8 @@
 Scope: this covers readiness for the planned 2-hour, 5–10 tester pilot, plus a
 separate look at what a *wider* (public/Chrome Web Store) release would still
 need. For the general "what is this project and how does it work" writeup,
-see `PROJECT_REPORT.md`.
+see `PRO
+
 
 ## 1. What's Done
 
