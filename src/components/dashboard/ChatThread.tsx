@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { FeedbackButtons } from "@/components/FeedbackButtons";
 import { BucketControl, type BucketOption } from "./BucketControl";
 import { CheckIcon, CopyIcon, EditIcon } from "./icons";
+import { FormattedMessage } from "./FormattedMessage";
 import type { ChatMessage } from "./chat-types";
-import type { AnswerSourceProvider } from "@/lib/types";
+import type { AnswerSourceProvider, BankEvidence } from "@/lib/types";
 
 function formatSourceProviderLabel(
   sourceProvider: AnswerSourceProvider,
@@ -17,6 +18,50 @@ function formatSourceProviderLabel(
       : "Synthesized from prior answers";
   }
   return "Freshly generated";
+}
+
+/**
+ * Collapsed by default so the answer screen stays as clean as any other AI
+ * chat - the whole point is that proof is there if someone wants it, not
+ * that everyone has to read it. Expanding costs nothing (data's already on
+ * the message), so there's no loading state to handle.
+ */
+function BankEvidenceBadge({ evidence }: { evidence: BankEvidence }) {
+  const [expanded, setExpanded] = useState(false);
+  const { totalPriorAttempts, workedCount, workedSnippet, notWorkedSnippets } = evidence;
+
+  return (
+    <div className="bank-evidence">
+      <button
+        type="button"
+        className="bank-evidence-toggle"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+      >
+        <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+        {totalPriorAttempts} other{totalPriorAttempts === 1 ? "" : "s"} hit this before
+        {workedCount > 0 ? ` · ${workedCount} got it working` : ""}
+      </button>
+
+      {expanded && (
+        <div className="bank-evidence-detail">
+          {workedSnippet && (
+            <p className="bank-evidence-line bank-evidence-line--worked">
+              ✅ Worked ({workedCount}): {workedSnippet}
+            </p>
+          )}
+          {notWorkedSnippets.map((snippet, index) => (
+            <p key={index} className="bank-evidence-line bank-evidence-line--failed">
+              ❌ Didn&apos;t work: {snippet}
+            </p>
+          ))}
+          {!workedSnippet && notWorkedSnippets.length === 0 && (
+            <p className="bank-evidence-line">No clear track record yet on these attempts.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function copyToClipboard(text: string): Promise<void> {
@@ -123,16 +168,20 @@ function ChatBubble({
 
   return (
     <div className={`bubble-row bubble-row--${message.role}`}>
-      {message.role === "assistant" && <div className="bubble-sender">JunkAi</div>}
+      {message.role === "assistant" && <div className="bubble-sender">Kwellix</div>}
       <div className="bubble-wrap">
         <div className={`bubble bubble--${message.role}`}>
-          {message.pending ? <TypingDots /> : message.text}
+          {message.pending ? <GhostAssistantSkeleton /> : <FormattedMessage text={message.text} />}
         </div>
 
         {message.role === "assistant" && !message.pending && message.sourceProvider && (
           <span className="text-xs text-ink-faint">
             {formatSourceProviderLabel(message.sourceProvider, message.matchCount)}
           </span>
+        )}
+
+        {message.role === "assistant" && !message.pending && message.bankEvidence && (
+          <BankEvidenceBadge evidence={message.bankEvidence} />
         )}
 
         {message.role === "user" && (
@@ -182,12 +231,32 @@ function ChatBubble({
   );
 }
 
-function TypingDots() {
+function GhostAssistantSkeleton() {
+  const [stepIndex, setStepIndex] = useState(0);
+  const steps = [
+    "🔍 Searching vector answer bank...",
+    "📂 Matching topic bucket...",
+    "✨ Synthesizing final answer...",
+  ];
+
+  useEffect(() => {
+    const timer1 = setTimeout(() => setStepIndex(1), 1200);
+    const timer2 = setTimeout(() => setStepIndex(2), 2600);
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
+  }, []);
+
   return (
-    <div className="typing-dots">
-      <span />
-      <span />
-      <span />
+    <div className="ghost-response-skeleton">
+      <div className="ghost-line ghost-line--long" />
+      <div className="ghost-line ghost-line--medium" />
+      <div className="ghost-line ghost-line--short" />
+      <div className="step-progress-row">
+        <span className="step-pulse-dot" />
+        <span className="step-label">{steps[stepIndex]}</span>
+      </div>
     </div>
   );
 }

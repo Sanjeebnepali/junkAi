@@ -1,4 +1,5 @@
 import "server-only";
+import { ANSWER_SYSTEM_INSTRUCTION } from "@/lib/answer-prompt";
 
 export const MESH_TIMEOUT_MS = 10_000;
 
@@ -69,8 +70,7 @@ export async function generateAnswerViaMesh(question: string): Promise<string> {
         messages: [
           {
             role: "system",
-            content:
-              "You are a helpful coding tutor for students. Answer the question clearly and correctly. Respond with only the answer text, no preamble.",
+            content: ANSWER_SYSTEM_INSTRUCTION,
           },
           { role: "user", content: question },
         ],

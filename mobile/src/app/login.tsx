@@ -38,7 +38,7 @@ export default function LoginScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ThemedText type="title" style={styles.wordmark}>
-          JunkAi
+          Kwellix
         </ThemedText>
 
         <View style={styles.field}>

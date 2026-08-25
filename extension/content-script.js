@@ -54,7 +54,7 @@ function removeById(id) {
 function createButton(text, primary, onClick) {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = primary ? "junkai-btn junkai-btn-primary" : "junkai-btn";
+  btn.className = primary ? "kwellix-btn kwellix-btn-primary" : "kwellix-btn";
   btn.textContent = text;
   btn.addEventListener("click", onClick);
   return btn;
@@ -65,14 +65,14 @@ function createAnswerPopup(id, headerText, answerText) {
   removeById(id);
   const popup = document.createElement("div");
   popup.id = id;
-  popup.className = "junkai-popup";
+  popup.className = "kwellix-popup";
 
   const header = document.createElement("div");
-  header.className = "junkai-popup-header";
+  header.className = "kwellix-popup-header";
   header.textContent = headerText;
 
   const answerEl = document.createElement("div");
-  answerEl.className = "junkai-popup-answer";
+  answerEl.className = "kwellix-popup-answer";
   answerEl.textContent = answerText;
 
   popup.append(header, answerEl);
@@ -80,29 +80,29 @@ function createAnswerPopup(id, headerText, answerText) {
 }
 
 function showLoadingIndicator(anchorEl) {
-  removeById("junkai-loading");
+  removeById("kwellix-loading");
   const el = document.createElement("div");
-  el.id = "junkai-loading";
-  el.className = "junkai-loading";
-  el.textContent = "Checking JunkAi's answer bank…";
+  el.id = "kwellix-loading";
+  el.className = "kwellix-loading";
+  el.textContent = "Checking Kwellix's answer bank…";
   anchorEl.insertAdjacentElement("afterend", el);
 }
 
 function showMatchPopup(anchorEl, { answer, matchCount }, { onUseAnswer, onAskAnyway }) {
   const popup = createAnswerPopup(
-    "junkai-match-popup",
-    `JunkAi found ${matchCount} similar past question${matchCount === 1 ? "" : "s"}`,
+    "kwellix-match-popup",
+    `Kwellix found ${matchCount} similar past question${matchCount === 1 ? "" : "s"}`,
     answer,
   );
   const actions = document.createElement("div");
-  actions.className = "junkai-popup-actions";
+  actions.className = "kwellix-popup-actions";
   actions.append(
     createButton("Use this answer", true, () => {
-      removeById("junkai-match-popup");
+      removeById("kwellix-match-popup");
       onUseAnswer();
     }),
     createButton("Ask anyway", false, () => {
-      removeById("junkai-match-popup");
+      removeById("kwellix-match-popup");
       onAskAnyway();
     }),
   );
@@ -111,20 +111,20 @@ function showMatchPopup(anchorEl, { answer, matchCount }, { onUseAnswer, onAskAn
 }
 
 function showUsedAnswerNotice(anchorEl, answer) {
-  removeById("junkai-match-popup");
-  const popup = createAnswerPopup("junkai-used-answer", "From JunkAi's shared answer bank", answer);
-  popup.appendChild(createButton("Dismiss", false, () => removeById("junkai-used-answer")));
+  removeById("kwellix-match-popup");
+  const popup = createAnswerPopup("kwellix-used-answer", "From Kwellix's shared answer bank", answer);
+  popup.appendChild(createButton("Dismiss", false, () => removeById("kwellix-used-answer")));
   anchorEl.insertAdjacentElement("afterend", popup);
 }
 
 function showReleaseFailedNotice(anchorEl) {
-  removeById("junkai-release-failed");
+  removeById("kwellix-release-failed");
   const el = document.createElement("div");
-  el.id = "junkai-release-failed";
-  el.className = "junkai-popup";
+  el.id = "kwellix-release-failed";
+  el.className = "kwellix-popup";
   el.textContent = "Couldn't resend automatically — please click send again.";
   anchorEl.insertAdjacentElement("afterend", el);
-  window.setTimeout(() => removeById("junkai-release-failed"), SAVE_PROMPT_AUTO_DISMISS_MS);
+  window.setTimeout(() => removeById("kwellix-release-failed"), SAVE_PROMPT_AUTO_DISMISS_MS);
 }
 
 // background.js silently refreshes an expired token on every check - this
@@ -132,13 +132,13 @@ function showReleaseFailedNotice(anchorEl) {
 // the one case that actually needs surfacing rather than quietly letting
 // the message through like any other miss.
 function showReauthNotice(anchorEl) {
-  removeById("junkai-reauth-notice");
+  removeById("kwellix-reauth-notice");
   const el = document.createElement("div");
-  el.id = "junkai-reauth-notice";
-  el.className = "junkai-popup";
-  el.textContent = "JunkAi's connection expired — reconnect from the extension popup.";
+  el.id = "kwellix-reauth-notice";
+  el.className = "kwellix-popup";
+  el.textContent = "Kwellix's connection expired — reconnect from the extension popup.";
   anchorEl.insertAdjacentElement("afterend", el);
-  window.setTimeout(() => removeById("junkai-reauth-notice"), SAVE_PROMPT_AUTO_DISMISS_MS);
+  window.setTimeout(() => removeById("kwellix-reauth-notice"), SAVE_PROMPT_AUTO_DISMISS_MS);
 }
 
 // Shown right after a successful SAVE_ANSWER, replacing the dismissed save
@@ -147,23 +147,23 @@ function showReauthNotice(anchorEl) {
 // re-renders itself in place after a successful move, same live feedback
 // the webapp/mobile BucketControl gives.
 function showBucketNotice(anchorEl, questionId, bucketId, bucketLabel, conversationBuckets) {
-  removeById("junkai-bucket-notice");
+  removeById("kwellix-bucket-notice");
   const el = document.createElement("div");
-  el.id = "junkai-bucket-notice";
-  el.className = "junkai-popup junkai-bucket-notice";
+  el.id = "kwellix-bucket-notice";
+  el.className = "kwellix-popup kwellix-bucket-notice";
 
   const label = document.createElement("div");
-  label.className = "junkai-popup-header";
+  label.className = "kwellix-popup-header";
   label.textContent = `🔗 Linked to: ${bucketLabel}`;
   el.appendChild(label);
 
   const actions = document.createElement("div");
-  actions.className = "junkai-popup-actions";
+  actions.className = "kwellix-popup-actions";
 
   async function moveTo(targetBucketId) {
     const result = await sendToBackground({ type: "MOVE_BUCKET", questionId, targetBucketId });
     if (result?.error) {
-      console.error("[JunkAi] failed to move bucket:", result.error);
+      console.error("[Kwellix] failed to move bucket:", result.error);
       return;
     }
     showBucketNotice(anchorEl, questionId, result.bucketId, result.bucketLabel, result.conversationBuckets ?? []);
@@ -174,7 +174,7 @@ function showBucketNotice(anchorEl, questionId, bucketId, bucketLabel, conversat
     .forEach((bucket) => actions.appendChild(createButton(bucket.label, false, () => moveTo(bucket.id))));
   actions.append(
     createButton("Not related", false, () => moveTo(null)),
-    createButton("Dismiss", false, () => removeById("junkai-bucket-notice")),
+    createButton("Dismiss", false, () => removeById("kwellix-bucket-notice")),
   );
 
   el.appendChild(actions);
@@ -185,13 +185,13 @@ function showBucketNotice(anchorEl, questionId, bucketId, bucketLabel, conversat
 // report instead (showBucketNotice covers that case) - just enough
 // feedback that something happened, nothing to interact with.
 function showSavedNotice(anchorEl) {
-  removeById("junkai-saved-notice");
+  removeById("kwellix-saved-notice");
   const el = document.createElement("div");
-  el.id = "junkai-saved-notice";
-  el.className = "junkai-popup";
-  el.textContent = "✓ Saved to JunkAi's answer bank";
+  el.id = "kwellix-saved-notice";
+  el.className = "kwellix-popup";
+  el.textContent = "✓ Saved to Kwellix's answer bank";
   anchorEl.insertAdjacentElement("afterend", el);
-  window.setTimeout(() => removeById("junkai-saved-notice"), SAVE_PROMPT_AUTO_DISMISS_MS);
+  window.setTimeout(() => removeById("kwellix-saved-notice"), SAVE_PROMPT_AUTO_DISMISS_MS);
 }
 
 // ---------- before-send interception ----------
@@ -225,7 +225,7 @@ async function handlePossibleSend(event) {
     return;
   }
 
-  // Off-topic (not one of JunkAi's 5 coding categories, see
+  // Off-topic (not one of Kwellix's 5 coding categories, see
   // category-classifier.js): there's no bank to check, so never intercept
   // the send - just log the miss for demand-tracking and let it through.
   if (!classifyQuestion(questionText)) {
@@ -236,7 +236,7 @@ async function handlePossibleSend(event) {
 
   showLoadingIndicator(inputEl);
   const result = await sendToBackground({ type: "CHECK_BANK", question: questionText });
-  removeById("junkai-loading");
+  removeById("kwellix-loading");
 
   if (result.error === "reauth_required") {
     // The one error worth telling the student about - background.js
@@ -383,7 +383,7 @@ async function saveAnswer(questionText, answerText) {
     answer: answerText,
   });
   if (result?.error) {
-    console.error("[JunkAi] failed to save answer:", result.error);
+    console.error("[Kwellix] failed to save answer:", result.error);
     return;
   }
   if (result.questionId && result.bucketId && result.bucketLabel) {

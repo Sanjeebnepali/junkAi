@@ -10,14 +10,14 @@ import { useTheme } from '@/hooks/use-theme';
 
 const FAQ: { question: string; answer: string }[] = [
   {
-    question: 'What is JunkAi for?',
+    question: 'What is Kwellix for?',
     answer:
       'Debugging and understanding coding problems - not a source to submit as your own assignment.',
   },
   {
     question: 'How does the shared answer bank work?',
     answer:
-      'When you ask a question, JunkAi checks if something similar was asked before (by anyone) and has AI synthesize the best answer from every past attempt - including ones a different student rejected, since that might be exactly what you need.',
+      'When you ask a question, Kwellix checks if something similar was asked before (by anyone) and has AI synthesize the best answer from every past attempt - including ones a different student rejected, since that might be exactly what you need.',
   },
   {
     question: "Why did I get a different answer than someone else's similar question?",

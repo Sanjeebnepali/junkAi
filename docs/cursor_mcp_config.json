@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "kwellix": {
+      "command": "node",
+      "args": ["d:/JunkAi/mcp-server/dist/index.js"],
+      "env": {
+        "KWELLIX_API_URL": "http://localhost:3000/api/ask",
+        "KWELLIX_API_KEY": "YOUR_KWELLIX_BEARER_TOKEN"
+      }
+    }
+  }
+}

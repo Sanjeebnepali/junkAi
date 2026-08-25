@@ -1,4 +1,4 @@
-// Service worker. Owns all network access to the JunkAi backend - the
+// Service worker. Owns all network access to the Kwellix backend - the
 // content script never calls fetch() directly, it only ever messages here
 // via chrome.runtime.sendMessage. Keeps the auth token and API base URL
 // in one place instead of duplicated across every injected page.
@@ -99,7 +99,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove([`conversationId:${tabId}`, `buckets:${tabId}`]);
 });
 
-// Bounds how long a student can be stuck on "Checking JunkAi's answer
+// Bounds how long a student can be stuck on "Checking Kwellix's answer
 // bank..." (or a bucket move) if the backend hangs. checkOnly never
 // touches the Mesh/HF fallback chain (only ever costs at most an embedding
 // call + a synthesis call), so this is a generous ceiling, not a tight one.
@@ -149,7 +149,7 @@ async function refreshAccessToken(refreshToken) {
     await storeTokens(data.accessToken, data.refreshToken);
     return data.accessToken;
   } catch (error) {
-    console.error("[JunkAi] token refresh failed", error);
+    console.error("[Kwellix] token refresh failed", error);
     return null;
   }
 }
@@ -165,10 +165,10 @@ async function callApi(path, payload) {
     response = await fetchApi(path, accessToken, payload);
   } catch (error) {
     if (error instanceof TimeoutError) {
-      console.warn(`[JunkAi] ${error.message}`);
+      console.warn(`[Kwellix] ${error.message}`);
       return { error: "timeout" };
     }
-    console.error("[JunkAi] request to backend failed", error);
+    console.error("[Kwellix] request to backend failed", error);
     return { error: "network_error" };
   }
 
@@ -182,10 +182,10 @@ async function callApi(path, payload) {
       response = await fetchApi(path, newAccessToken, payload);
     } catch (error) {
       if (error instanceof TimeoutError) {
-        console.warn(`[JunkAi] ${error.message}`);
+        console.warn(`[Kwellix] ${error.message}`);
         return { error: "timeout" };
       }
-      console.error("[JunkAi] request to backend failed", error);
+      console.error("[Kwellix] request to backend failed", error);
       return { error: "network_error" };
     }
   }
@@ -206,7 +206,7 @@ function checkBank(question, category) {
 
 // After-send opt-in save - the student already has a real answer from the
 // AI platform on screen; this just persists it as-is (see capturedAnswer
-// in /api/ask), no JunkAi generation involved. Joins this tab's current
+// in /api/ask), no Kwellix generation involved. Joins this tab's current
 // conversation if it has one, and remembers whatever the response comes
 // back with so the next save on this tab joins the same one.
 async function saveCapturedAnswer(question, answer, category, tabId) {
@@ -232,7 +232,7 @@ async function moveBucket(questionId, targetBucketId, tabId) {
 }
 
 // Fire-and-forget demand-tracking for a question content-script.js's
-// classifier didn't recognize as one of JunkAi's coding categories - never
+// classifier didn't recognize as one of Kwellix's coding categories - never
 // surfaced to the student either way (see the off-topic branch in
 // handlePossibleSend), so a failure here (e.g. not connected yet) is just
 // silently dropped, same as any other miss.

@@ -49,7 +49,7 @@ export function ConnectExtensionButton() {
         {label}
       </button>
       <p className="text-[10px] leading-tight text-ink-faint">
-        Copies a connection code for the JunkAi browser extension. It
+        Copies a connection code for the Kwellix browser extension. It
         refreshes itself automatically — you shouldn&apos;t need to
         reconnect unless you sign out everywhere.
       </p>

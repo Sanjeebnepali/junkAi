@@ -126,6 +126,7 @@ export default function DashboardScreen() {
         conversationId: result.conversationId,
         bucketId: result.bucketId,
         bucketLabel: result.bucketLabel,
+        bankEvidence: result.bankEvidence,
       });
       setActiveQuestionIds((prev) => [...prev, result.questionId]);
       setConversationId(result.conversationId);
@@ -252,7 +253,7 @@ export default function DashboardScreen() {
           <Pressable onPress={() => setPanelOpen(true)} hitSlop={12}>
             <Ionicons name="menu" size={22} color={theme.text} />
           </Pressable>
-          <ThemedText type="header">JunkAi</ThemedText>
+          <ThemedText type="header">Kwellix</ThemedText>
           <View style={{ width: 22 }} />
         </Animated.View>
 
@@ -264,7 +265,7 @@ export default function DashboardScreen() {
             <View style={styles.idleContent}>
               <View style={styles.hero}>
                 <ThemedText type="title" style={styles.wordmark}>
-                  JunkAi
+                  Kwellix
                 </ThemedText>
                 <ThemedText themeColor="textSecondary" style={styles.tagline}>
                   Ask once. Benefit from every attempt before you — good and bad.

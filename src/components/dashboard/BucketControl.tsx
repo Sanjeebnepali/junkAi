@@ -48,22 +48,30 @@ export function BucketControl({
   }
 
   return (
-    <select
-      value={bucketId}
-      onChange={handleChange}
-      disabled={pending}
-      aria-label="Topic bucket"
-      title={failed ? "Couldn't move - try again" : "Change which topic this is grouped under"}
-      className="rounded-sm border border-border bg-paper px-1.5 py-1 text-xs text-ink-faint hover:text-ink disabled:opacity-50"
-      style={failed ? { borderColor: "#cf222e" } : undefined}
-    >
-      <option value={bucketId}>🔗 {bucketLabel}</option>
-      {otherBuckets.map((bucket) => (
-        <option key={bucket.id} value={bucket.id}>
-          {bucket.label}
-        </option>
-      ))}
-      <option value={UNLINK_VALUE}>Not related</option>
-    </select>
+    <div className="flex items-center gap-2">
+      <select
+        value={bucketId}
+        onChange={handleChange}
+        disabled={pending}
+        aria-label="Topic bucket"
+        title={failed ? "Couldn't move - try again" : "Change which topic this is grouped under"}
+        className="rounded-sm border border-border bg-paper px-1.5 py-1 text-xs text-ink-faint hover:text-ink disabled:opacity-50"
+        style={failed ? { borderColor: "#cf222e" } : undefined}
+      >
+        <option value={bucketId}>🔗 {bucketLabel}</option>
+        {otherBuckets.map((bucket) => (
+          <option key={bucket.id} value={bucket.id}>
+            {bucket.label}
+          </option>
+        ))}
+        <option value={UNLINK_VALUE}>Not related</option>
+      </select>
+      {pending && (
+        <span className="optimistic-badge">
+          <span className="optimistic-spinner" />
+          Syncing...
+        </span>
+      )}
+    </div>
   );
 }

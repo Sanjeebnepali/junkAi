@@ -1,6 +1,6 @@
 // Loaded before content-script.js (see manifest.json), same pattern as
 // site-configs.js's global SITE_CONFIGS. Cheap, local, no network call -
-// decides whether a question gets JunkAi's full bank-check flow or is
+// decides whether a question gets Kwellix's full bank-check flow or is
 // treated as off-topic and passed straight through (see content-script.js).
 //
 // Word-boundary matching only - naive `text.includes(keyword)` false-
@@ -31,7 +31,7 @@ const CODING_CATEGORY_PATTERNS = Object.entries(CODING_CATEGORY_KEYWORDS).map(
 /**
  * Returns the matching coding-category slug (same values as the web
  * dashboard's category chips in Composer.tsx), or null if the question
- * doesn't look like one of the 5 coding categories JunkAi's bank covers.
+ * doesn't look like one of the 5 coding categories Kwellix's bank covers.
  * First matching category wins - a question isn't expected to score
  * against more than one keyword list in practice.
  */

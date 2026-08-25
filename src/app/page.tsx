@@ -6,7 +6,7 @@ export default function Home() {
     <div className="flex min-h-full flex-1 flex-col items-center">
       <Header />
       <main className="flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-6 px-6 py-12 text-center">
-        <h1 className="font-mono text-2xl font-semibold text-ink">JunkAi</h1>
+        <h1 className="font-mono text-2xl font-semibold text-ink">Kwellix</h1>
         <p className="font-sans text-sm text-ink-faint">
           A shared AI answer bank for student coding help. Ask once, and
           benefit from every attempt that came before you — good and bad.

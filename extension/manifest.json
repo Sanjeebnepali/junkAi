@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "JunkAi - Check Shared Answers First",
+  "name": "Kwellix — AI Context Recycler",
   "version": "0.1.0",
-  "description": "Checks JunkAi's shared answer bank before you ask an AI chatbot a coding question, and lets you save their answers back to the bank.",
+  "description": "Recycles AI context across ChatGPT, Claude, Gemini, DeepSeek and more to deliver instant answers without re-prompting.",
   "permissions": ["storage"],
   "host_permissions": [
     "http://localhost:3000/*",

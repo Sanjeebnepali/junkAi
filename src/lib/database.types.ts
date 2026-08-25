@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      confidence_audit_logs: {
+        Row: {
+          answer_id: string
+          created_at: string
+          delta: number
+          id: string
+          new_score: number
+          previous_score: number
+          reason: string
+          triggered_by: string | null
+        }
+        Insert: {
+          answer_id: string
+          created_at?: string
+          delta: number
+          id?: string
+          new_score: number
+          previous_score: number
+          reason: string
+          triggered_by?: string | null
+        }
+        Update: {
+          answer_id?: string
+          created_at?: string
+          delta?: number
+          id?: string
+          new_score?: number
+          previous_score?: number
+          reason?: string
+          triggered_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "confidence_audit_logs_answer_id_fkey"
+            columns: ["answer_id"]
+            isOneToOne: false
+            referencedRelation: "answers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       answer_matches: {
         Row: {
           created_at: string
@@ -347,6 +388,21 @@ export type Database = {
           filter_category?: string
           match_count?: number
           query_embedding: string
+        }
+        Returns: {
+          category: string
+          id: string
+          similarity: number
+          text: string
+        }[]
+      }
+      match_questions_hybrid: {
+        Args: {
+          filter_category?: string
+          match_count?: number
+          query_embedding: string
+          query_text: string
+          rrf_k?: number
         }
         Returns: {
           category: string

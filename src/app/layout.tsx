@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "JunkAi",
-  description: "Shared AI answer bank for student coding help",
+  title: "Kwellix — Instant AI Context Recycler",
+  description: "Universal AI Context Recycling Network & Instant Memory Layer",
 };
 
 export default function RootLayout({

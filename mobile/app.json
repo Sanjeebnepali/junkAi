@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "JunkAi",
-    "slug": "junkai",
+    "name": "Kwellix",
+    "slug": "kwellix",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "junkai",
+    "scheme": "kwellix",
     "userInterfaceStyle": "automatic",
     "android": {
       "adaptiveIcon": {
@@ -15,7 +15,11 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.sanjeebnepali.kwellix"
     },
     "web": {
       "output": "static",
@@ -34,7 +38,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "JunkAi needs access to your photos so you can set a profile picture."
+          "photosPermission": "Kwellix needs access to your photos so you can set a profile picture."
         }
       ]
     ],

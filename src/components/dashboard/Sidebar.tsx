@@ -2,11 +2,13 @@ import Image from "next/image";
 import type { HistoryQuestion } from "@/lib/types";
 import { PlusIcon, SidebarIcon } from "./icons";
 import { HistoryItem } from "./HistoryItem";
+import { HistorySkeleton } from "./HistorySkeleton";
 import { ConnectExtensionButton } from "./ConnectExtensionButton";
 
 interface SidebarProps {
   historyItems: HistoryQuestion[];
   activeQuestionIds: string[];
+  isLoading?: boolean;
   onSelectHistory: (question: HistoryQuestion) => void;
   onNewQuestion: () => void;
   onToggleShareable: (questionId: string, nextIsShareable: boolean) => Promise<void>;
@@ -20,6 +22,7 @@ interface SidebarProps {
 export function Sidebar({
   historyItems,
   activeQuestionIds,
+  isLoading,
   onSelectHistory,
   onNewQuestion,
   onToggleShareable,
@@ -47,7 +50,7 @@ export function Sidebar({
       <div className="brand-row">
         <span className="brand">
           <Image src="/brand/logo-mark.png" alt="" width={18} height={18} />
-          JunkAi
+          Kwellix
         </span>
         <button
           className="icon-btn"
@@ -74,18 +77,22 @@ export function Sidebar({
         )}
       </div>
       <div className="history-wrap">
-        <div className="history-list">
-          {historyItems.map((item) => (
-            <HistoryItem
-              key={item.id}
-              item={item}
-              isActive={activeQuestionIds.includes(item.id)}
-              onSelect={() => onSelectHistory(item)}
-              onToggleShareable={onToggleShareable}
-              onDelete={onDeleteQuestion}
-            />
-          ))}
-        </div>
+        {isLoading ? (
+          <HistorySkeleton />
+        ) : (
+          <div className="history-list">
+            {historyItems.map((item) => (
+              <HistoryItem
+                key={item.id}
+                item={item}
+                isActive={activeQuestionIds.includes(item.id)}
+                onSelect={() => onSelectHistory(item)}
+                onToggleShareable={onToggleShareable}
+                onDelete={onDeleteQuestion}
+              />
+            ))}
+          </div>
+        )}
         <div className="history-fade" />
       </div>
 

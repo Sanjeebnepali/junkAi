@@ -8,16 +8,19 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { generateEmbedding, toPgVector } from "@/lib/embeddings";
 import {
   generateFreshAnswerWithFallback,
+  summarizeBankEvidence,
   synthesizeAnswer,
   type PastMatch,
 } from "@/lib/answer-generation";
 import { detectAndLinkRepeatQuestion } from "@/lib/repeat-detection";
 import { assignQuestionToBucket } from "@/lib/bucket-assignment";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type {
   AnswerSourceProvider,
   AskCheckResponse,
   AskRequestBody,
   AskResponse,
+  BankEvidence,
 } from "@/lib/types";
 
 // Below this cosine similarity, a past question isn't considered close
@@ -73,26 +76,43 @@ function collectSourceAnswerIds(matches: PastMatch[]): string[] {
 // to filter_category when given (falling back to searching every category
 // itself if that category is too sparse).
 async function findPastMatches(
+  question: string,
   vector: string,
   category: string | null,
 ): Promise<PastMatch[]> {
-  const { data: rawMatches, error: matchError } = await supabaseAdmin.rpc(
-    "match_questions",
-    { query_embedding: vector, match_count: MAX_MATCHES, filter_category: category ?? undefined },
+  // Try hybrid BM25 + Vector search first (RRF score)
+  let rawMatches: RawMatch[] | null = null;
+
+  const { data: hybridMatches, error: hybridError } = await supabaseAdmin.rpc(
+    "match_questions_hybrid",
+    {
+      query_text: question,
+      query_embedding: vector,
+      match_count: MAX_MATCHES,
+      filter_category: category ?? undefined,
+    },
   );
 
-  if (matchError) {
-    console.error("match_questions failed", matchError);
-    throw new Error("match_failed");
+  if (!hybridError && hybridMatches && hybridMatches.length > 0) {
+    rawMatches = hybridMatches as RawMatch[];
+  } else {
+    // Fall back to dense vector similarity if hybrid RPC is pending deployment or empty
+    const { data: vectorMatches, error: matchError } = await supabaseAdmin.rpc(
+      "match_questions",
+      { query_embedding: vector, match_count: MAX_MATCHES, filter_category: category ?? undefined },
+    );
+
+    if (matchError) {
+      console.error("match_questions failed", matchError);
+      throw new Error("match_failed");
+    }
+    rawMatches = (vectorMatches ?? []) as RawMatch[];
   }
 
-  const relevantMatches = (rawMatches ?? []).filter(
-    (match) => match.similarity >= SIMILARITY_THRESHOLD,
+  const relevantMatches = rawMatches.filter(
+    (match) => match.similarity >= 0.01 && match.similarity >= SIMILARITY_THRESHOLD,
   );
 
-  // Pull every linked answer regardless of status - a "rejected" answer
-  // may still hold the missing piece for this new question. Matches with
-  // no answers at all contribute nothing, so they're dropped here too.
   return relevantMatches.length > 0 ? await buildPastMatches(relevantMatches) : [];
 }
 
@@ -106,6 +126,24 @@ export async function POST(request: Request) {
     const user = await verifyAccessToken(token);
     if (!user) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+
+    // Rate limiting: max 10 requests / minute per user ID
+    const rateLimit = checkRateLimit(user.id);
+    if (!rateLimit.success) {
+      return NextResponse.json(
+        {
+          error: "too_many_requests",
+          message: "Rate limit exceeded. Maximum 10 requests per minute.",
+          retryAfterMs: rateLimit.resetMs,
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": Math.ceil(rateLimit.resetMs / 1000).toString(),
+          },
+        }
+      );
     }
 
     const body = (await request.json()) as Partial<AskRequestBody>;
@@ -144,7 +182,7 @@ export async function POST(request: Request) {
     if (body.checkOnly) {
       let pastMatches: PastMatch[];
       try {
-        pastMatches = await findPastMatches(vector, category);
+        pastMatches = await findPastMatches(question, vector, category);
       } catch {
         return NextResponse.json({ error: "match_failed" }, { status: 500 });
       }
@@ -181,6 +219,9 @@ export async function POST(request: Request) {
     // Populated only when isSynthesized - the past-answer ids fed into this
     // synthesis, for the provenance record recorded further down.
     let sourceAnswerIds: string[] = [];
+    // Populated only when isSynthesized and there were enough prior answers
+    // for the evidence badge to be meaningful - see summarizeBankEvidence.
+    let bankEvidence: BankEvidence | null = null;
 
     if (capturedAnswer) {
       answer = capturedAnswer;
@@ -188,13 +229,15 @@ export async function POST(request: Request) {
       sourceProvider = "extension_capture";
     } else {
       // Step 2 - If the bank has matches, synthesize from them and skip
-      // steps 3-4 entirely. Otherwise fall through to the Mesh -> Gemini
-      // fallback chain (steps 3-4, inside generateFreshAnswerWithFallback:
-      // try Mesh with a 10s timeout, and on any failure/timeout fall back
-      // to direct Gemini so the student always gets an answer either way).
+      // steps 3-4 entirely. Otherwise fall through to the no-match fallback
+      // chain (steps 3-4, inside generateFreshAnswerWithFallback): Groq
+      // first, then Hugging Face, then direct Gemini, then Mesh API as a
+      // last resort, so the student always gets an answer either way.
+      // synthesizeAnswer uses the same chain (see answer-generation.ts)
+      // rather than being Gemini-only, for the same reason.
       let pastMatches: PastMatch[];
       try {
-        pastMatches = await findPastMatches(vector, category);
+        pastMatches = await findPastMatches(question, vector, category);
       } catch {
         return NextResponse.json({ error: "match_failed" }, { status: 500 });
       }
@@ -206,6 +249,7 @@ export async function POST(request: Request) {
           answer = await synthesizeAnswer(question, pastMatches);
           sourceProvider = "internal_synthesis";
           sourceAnswerIds = collectSourceAnswerIds(pastMatches);
+          bankEvidence = summarizeBankEvidence(pastMatches);
         } else {
           const fallbackResult = await generateFreshAnswerWithFallback(question);
           answer = fallbackResult.answer;
@@ -298,7 +342,7 @@ export async function POST(request: Request) {
     // Implicit feedback: check whether this user just re-asked something
     // near-identical to a question of theirs from the last 15 minutes -
     // this applies just as well to a captured answer (e.g. they asked
-    // JunkAi, weren't satisfied, then asked ChatGPT the same thing and
+    // Kwellix, weren't satisfied, then asked ChatGPT the same thing and
     // saved that instead). Scheduled via after() so it runs post-response
     // and never adds latency to what the student sees - reuses the
     // embedding already computed above instead of paying for a second one.
@@ -357,6 +401,7 @@ export async function POST(request: Request) {
       conversationId,
       bucketId,
       bucketLabel,
+      ...(bankEvidence ? { bankEvidence } : {}),
     };
 
     return NextResponse.json(response);

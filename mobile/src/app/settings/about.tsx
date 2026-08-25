@@ -18,7 +18,7 @@ export default function AboutScreen() {
           <Pressable onPress={() => router.back()} hitSlop={12}>
             <Ionicons name="chevron-back" size={22} color={theme.text} />
           </Pressable>
-          <ThemedText type="header">About JunkAi</ThemedText>
+          <ThemedText type="header">About Kwellix</ThemedText>
           <View style={{ width: 22 }} />
         </View>
         <View style={styles.content}>
@@ -27,10 +27,10 @@ export default function AboutScreen() {
             source={require('../../../assets/images/icon.png')}
             style={styles.logo}
             contentFit="contain"
-            alt="JunkAi logo"
+            alt="Kwellix logo"
           />
           <ThemedText type="title" style={styles.title}>
-            JunkAi
+            Kwellix
           </ThemedText>
           <ThemedText themeColor="textSecondary" style={styles.tagline}>
             A shared AI answer bank for student coding help. Ask once, and benefit from every

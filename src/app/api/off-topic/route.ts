@@ -7,7 +7,7 @@ import {
 import type { LogOffTopicRequestBody, LogOffTopicResponse } from "@/lib/types";
 
 // Passive demand-tracking for questions the extension's category classifier
-// didn't recognize as one of JunkAi's coding categories (see
+// didn't recognize as one of Kwellix's coding categories (see
 // extension/category-classifier.js and content-script.js's passthrough
 // branch). Never matched, synthesized, or read back through the app - purely
 // a log of what students are asking outside the current scope, so what to

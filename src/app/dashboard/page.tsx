@@ -55,6 +55,7 @@ function collectConversationBuckets(messages: ChatMessage[]): BucketOption[] {
 export default function DashboardPage() {
   const router = useRouter();
   const [checkingSession, setCheckingSession] = useState(true);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryQuestion[]>([]);
   const [activeQuestionIds, setActiveQuestionIds] = useState<string[]>([]);
@@ -75,12 +76,16 @@ export default function DashboardPage() {
       setUserEmail(session.user.email ?? null);
       setCheckingSession(false);
 
-      const response = await fetch("/api/questions", {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (response.ok) {
-        const result = (await response.json()) as QuestionsResponse;
-        setHistory(result.questions);
+      try {
+        const response = await fetch("/api/questions", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (response.ok) {
+          const result = (await response.json()) as QuestionsResponse;
+          setHistory(result.questions);
+        }
+      } finally {
+        setIsHistoryLoading(false);
       }
     });
   }, [router]);
@@ -153,6 +158,7 @@ export default function DashboardPage() {
       conversationId: result.conversationId,
       bucketId: result.bucketId,
       bucketLabel: result.bucketLabel,
+      bankEvidence: result.bankEvidence,
     });
     setActiveQuestionIds((prev) => [...prev, result.questionId]);
     setConversationId(result.conversationId);
@@ -191,34 +197,75 @@ export default function DashboardPage() {
       throw new Error("not_authenticated");
     }
 
-    const body: BucketRequestBody = { questionId, targetBucketId };
-    const response = await fetch("/api/bucket", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw new Error("bucket_change_failed");
-    }
+    // Save previous state for potential rollback
+    const prevMessages = messages;
+    const prevHistory = history;
 
-    const result = (await response.json()) as BucketResponse;
+    // Determine optimistic label
+    const conversationBuckets = collectConversationBuckets(messages);
+    const matchedOptBucket = conversationBuckets.find((b) => b.id === targetBucketId);
+    const targetQuestion = history.find((q) => q.id === questionId);
+    const optimisticLabel =
+      matchedOptBucket?.label ??
+      (targetQuestion?.text
+        ? targetQuestion.text.length > 60
+          ? targetQuestion.text.slice(0, 57) + "…"
+          : targetQuestion.text
+        : "Standalone Topic");
+    const optimisticBucketId = targetBucketId ?? `opt-${crypto.randomUUID()}`;
+
+    // Optimistic UI updates
     setMessages((prev) =>
       prev.map((message) =>
         message.questionId === questionId
-          ? { ...message, bucketId: result.bucketId, bucketLabel: result.bucketLabel }
+          ? { ...message, bucketId: optimisticBucketId, bucketLabel: optimisticLabel }
           : message,
       ),
     );
     setHistory((prev) =>
       prev.map((item) =>
         item.id === questionId
-          ? { ...item, bucketId: result.bucketId, bucketLabel: result.bucketLabel }
+          ? { ...item, bucketId: optimisticBucketId, bucketLabel: optimisticLabel }
           : item,
       ),
     );
+
+    try {
+      const body: BucketRequestBody = { questionId, targetBucketId };
+      const response = await fetch("/api/bucket", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        throw new Error("bucket_change_failed");
+      }
+
+      const result = (await response.json()) as BucketResponse;
+      // Reconcile real server response IDs/labels
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.questionId === questionId
+            ? { ...message, bucketId: result.bucketId, bucketLabel: result.bucketLabel }
+            : message,
+        ),
+      );
+      setHistory((prev) =>
+        prev.map((item) =>
+          item.id === questionId
+            ? { ...item, bucketId: result.bucketId, bucketLabel: result.bucketLabel }
+            : item,
+        ),
+      );
+    } catch (error) {
+      // Rollback on failure
+      setMessages(prevMessages);
+      setHistory(prevHistory);
+      throw error;
+    }
   }
 
   async function handleToggleShareable(questionId: string, nextIsShareable: boolean) {
@@ -228,27 +275,42 @@ export default function DashboardPage() {
       throw new Error("not_authenticated");
     }
 
-    const response = await fetch(`/api/questions/${questionId}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ isShareable: nextIsShareable }),
-    });
+    const prevHistory = history;
 
-    if (!response.ok) {
-      throw new Error("toggle_shareable_failed");
-    }
-
-    const result = (await response.json()) as UpdateQuestionResponse;
+    // Optimistic state update
     setHistory((prev) =>
       prev.map((item) =>
-        item.id === result.questionId
-          ? { ...item, isShareable: result.isShareable }
-          : item,
+        item.id === questionId ? { ...item, isShareable: nextIsShareable } : item,
       ),
     );
+
+    try {
+      const response = await fetch(`/api/questions/${questionId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isShareable: nextIsShareable }),
+      });
+
+      if (!response.ok) {
+        throw new Error("toggle_shareable_failed");
+      }
+
+      const result = (await response.json()) as UpdateQuestionResponse;
+      setHistory((prev) =>
+        prev.map((item) =>
+          item.id === result.questionId
+            ? { ...item, isShareable: result.isShareable }
+            : item,
+        ),
+      );
+    } catch (error) {
+      // Rollback on failure
+      setHistory(prevHistory);
+      throw error;
+    }
   }
 
   async function handleDeleteQuestion(questionId: string) {
@@ -258,18 +320,27 @@ export default function DashboardPage() {
       throw new Error("not_authenticated");
     }
 
-    const response = await fetch(`/api/questions/${questionId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) {
-      throw new Error("delete_question_failed");
-    }
+    const prevHistory = history;
 
-    const result = (await response.json()) as DeleteQuestionResponse;
-    setHistory((prev) => prev.filter((item) => item.id !== result.questionId));
-    if (activeQuestionIds.includes(result.questionId)) {
-      handleNewQuestion();
+    // Optimistic deletion from sidebar list
+    setHistory((prev) => prev.filter((item) => item.id !== questionId));
+
+    try {
+      const response = await fetch(`/api/questions/${questionId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        throw new Error("delete_question_failed");
+      }
+
+      if (activeQuestionIds.includes(questionId)) {
+        handleNewQuestion();
+      }
+    } catch (error) {
+      // Rollback on failure
+      setHistory(prevHistory);
+      throw error;
     }
   }
 
@@ -348,6 +419,7 @@ export default function DashboardPage() {
     <DashboardShell
       historyItems={history}
       activeQuestionIds={activeQuestionIds}
+      isHistoryLoading={isHistoryLoading}
       onSelectHistory={handleSelectHistory}
       onNewQuestion={handleNewQuestion}
       onToggleShareable={handleToggleShareable}
@@ -360,7 +432,7 @@ export default function DashboardPage() {
         <div className="hero-copy">
           <div className="wordmark">
             <Image src="/brand/logo-mark.png" alt="" width={32} height={32} priority />
-            JunkAi
+            Kwellix
           </div>
           <p className="tagline">
             Ask once. Benefit from every attempt before you — good and bad.
