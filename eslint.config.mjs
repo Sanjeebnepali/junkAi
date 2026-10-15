@@ -16,6 +16,10 @@ const eslintConfig = defineConfig([
     // (chrome.* APIs, importScripts, cross-file shared globals) - not
     // Next.js/React code, so the app's lint rules don't apply to it.
     "extension/**",
+    // The mobile app is a separate Expo/React Native project with its own
+    // package.json, tsconfig, and lint setup (see `typecheck:mobile`) - not
+    // part of this Next.js app, so the app's lint rules don't apply to it.
+    "mobile/**",
   ]),
 ]);
 
